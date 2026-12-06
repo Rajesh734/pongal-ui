@@ -2,6 +2,14 @@
     <section class="card">
       <h1><%= it.title %></h1>
       <p class="notice"><%= it.t('Your registration is saved. Payment is pending.') %></p>
+      <p class="notice registration-readonly" role="note"><%= it.t('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.') %></p>
+    <% if (it.venue) { %>
+      <h2><%= it.t('Venue') %></h2>
+      <p><strong><%= it.venue.name %></strong></p>
+      <p><strong><%= it.t('Street address') %>:</strong> <%= it.venue.address %></p>
+      <p><strong><%= it.t('Landmark') %>:</strong> <%= it.venue.landmark %></p>
+      <p><a href="<%= it.googleMapsUrl %>"><%= it.t('Open in Google Maps') %></a></p>
+    <% } %>
       <h2><%= it.t('Household') %></h2>
       <p><%= it.household.name %> - <%= it.household.email %></p>
       <h2><%= it.t('Attendees') %></h2>
@@ -40,9 +48,7 @@
       <% } %>
     <% } else if (it.payment.declaredAt) { %>
       <p><%= it.t('Payment marked as sent. Do not pay again. Your registration status and QR code will be completed after an organizer confirms the payment.') %></p>
-      <p><a href="/register/edit/<%= it.requestToken %>"><%= it.t('Edit registration') %></a></p>
     <% } else { %>
-      <p><a href="/register/edit/<%= it.requestToken %>"><%= it.t('Edit registration') %></a></p>
       <form method="post" action="/register/access/<%= it.requestToken %>/payment" data-validate-on-blur novalidate>
         <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
         <fieldset class="field">

@@ -85,6 +85,22 @@ describe('Pongal banner', () => {
     expect(body).not.toContain('Sunday, Jan 17');
   });
 
+  it('Home shows the confirmed venue and a Google Maps search link', async () => {
+    ctx = await surveyApp();
+    const { body } = await ctx.app.inject('/');
+    expect(body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
+    expect(body).toContain('43 High St, Somersworth, NH 03878');
+    expect(body).toContain('Located near Somersworth City Hall on High Street');
+    expect(body).toContain('Street address');
+    expect(body).toContain('Landmark');
+    expect(body).not.toContain('Venue details coming soon.');
+    const [, encodedHref] = body.match(/href="([^"]+)">Open in Google Maps<\/a>/) ?? [];
+    expect(encodedHref).toBeTruthy();
+    const mapsUrl = new URL(encodedHref.replaceAll('&#38;', '&').replaceAll('&amp;', '&'));
+    expect(mapsUrl.origin).toBe('https://www.google.com');
+    expect(mapsUrl.searchParams.get('query')).toBe('43 High St, Somersworth, NH 03878');
+  });
+
   it('About page uses only confirmed community details', async () => {
     ctx = await surveyApp();
     const { statusCode, body } = await ctx.app.inject('/about');

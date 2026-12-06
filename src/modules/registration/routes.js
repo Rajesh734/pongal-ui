@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import { clientIp } from '../../core/abuse.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
+import { googleMapsSearchUrl } from '../../core/site.js';
 import { events } from '../../db/schema/index.js';
 import { findHouseholdSession } from '../auth/service.js';
 import { PHONE_COUNTRIES, splitPhoneE164 } from '../../shared/phone-countries.js';
@@ -22,10 +23,8 @@ import {
   findRegistrationByAccessToken,
   listHouseholdRegistrations,
   PaymentDeclarationError,
-  RegistrationEditError,
   RegistrationConflictError,
   RegistrationOwnershipError,
-  updateRegistration,
 } from './service.js';
 
 const VIEWS = 'modules/registration/views';
@@ -79,6 +78,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     return reply.view(`${VIEWS}/form.eta`, {
       title: request.t('Register for {event}', { event: event.name }),
       event,
+      showAccountRecommendation: !request.registrationAccount,
       values: {
         contactName: household?.name ?? '',
         contactEmail: household?.email ?? '',
@@ -116,6 +116,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       return reply.code(400).view(`${VIEWS}/form.eta`, {
         title: request.t('Register for {event}', { event: event.name }),
         event,
+        showAccountRecommendation: !request.registrationAccount,
         values,
         prices,
         initialTotalCents: calculateFamilyTotal(values.attendees, prices),
@@ -146,6 +147,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
         return reply.code(409).view(`${VIEWS}/form.eta`, {
           title: request.t('Registration needs attention'),
           event,
+          showAccountRecommendation: !request.registrationAccount,
           values,
           prices,
           initialTotalCents: calculateFamilyTotal(values.attendees, prices),
@@ -175,6 +177,10 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     );
     const rows = await Promise.all(registrations.map(async (row) => ({
       ...row,
+      venue: row.event.configSnapshot.venue ?? null,
+      googleMapsUrl: row.event.configSnapshot.venue
+        ? googleMapsSearchUrl(row.event.configSnapshot.venue.address)
+        : null,
       qrCodeDataUrl: row.entryPass ? await QRCode.toDataURL(row.entryPass, { errorCorrectionLevel: 'M', margin: 2, scale: 6 }) : null,
     })));
     return reply.view(`${VIEWS}/account-registrations.eta`, { title: request.t('My Registrations'), rows });
@@ -189,6 +195,10 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       title: request.t('{event} registration', { event: event.name }),
       requestToken: token,
       event,
+      venue: event.configSnapshot.venue ?? null,
+      googleMapsUrl: event.configSnapshot.venue
+        ? googleMapsSearchUrl(event.configSnapshot.venue.address)
+        : null,
       registration: result.registration,
       household: result.household,
       attendees: result.attendees,
@@ -220,79 +230,13 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
   app.get('/register/edit/:token', async (request, reply) => {
     const result = await findRegistrationByAccessToken(db, request.params.token, now(), config.QR_PASS_ENCRYPTION_KEY);
     if (!result) return reply.code(404).view('core/views/error.eta', { title: 'Registration not found', message: 'This registration link is no longer valid.', requestId: request.id });
-    const [event] = await db.select().from(events).where(eq(events.id, result.registration.eventId));
-    if (result.payment.status !== 'pending') {
-      return renderAccessStatus(request, reply, request.params.token, result, 'A confirmed registration cannot be changed here. Contact the organizers for help.', 409);
-    }
-    const mobile = splitPhoneE164(result.registration.contactMobileE164);
-    const whatsapp = splitPhoneE164(result.registration.contactWhatsappE164);
-    return reply.view(`${VIEWS}/form.eta`, {
-      title: request.t('Edit your Pongal registration'),
-      event,
-      values: {
-        contactName: result.registration.contactName,
-        contactEmail: result.registration.contactEmail,
-        mobileCountryCode: mobile.countryCode,
-        mobileNumber: mobile.number,
-        mobileOtherCountryCode: mobile.otherCountryCode,
-        whatsappCountryCode: whatsapp.countryCode,
-        whatsappNumber: whatsapp.number,
-        whatsappOtherCountryCode: whatsapp.otherCountryCode,
-        whatsappSameAsMobile: Boolean(result.registration.contactWhatsappE164)
-          && result.registration.contactWhatsappE164 === result.registration.contactMobileE164,
-        whatsappConsent: Boolean(result.registration.whatsappConsentAt),
-        attendees: result.attendees.map(({ name, ageBand, willingToVolunteer, volunteerRoles }) => ({ name, ageBand, willingToVolunteer, volunteerRoles })),
-        performances: result.performances,
-      },
-      prices: event.configSnapshot.registration.prices_cents,
-      initialTotalCents: result.registration.totalCents,
-      ageBandSummary: summarizeAgeBands(result.attendees, event.configSnapshot.registration.prices_cents),
-      errors: {},
-      csrfToken: issueCsrfToken(request, reply, config),
-      message: null,
-      roles: event.configSnapshot.registration.volunteer_roles,
-      phoneCountries: PHONE_COUNTRIES,
-      formAction: `/register/edit/${request.params.token}`,
-    });
+    return renderAccessStatus(request, reply, request.params.token, result);
   });
 
   app.post('/register/edit/:token', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {
     const result = await findRegistrationByAccessToken(db, request.params.token, now(), config.QR_PASS_ENCRYPTION_KEY);
     if (!result) return reply.code(404).view('core/views/error.eta', { title: 'Registration not found', message: 'This registration link is no longer valid.', requestId: request.id });
-    const [event] = await db.select().from(events).where(eq(events.id, result.registration.eventId));
-    if (result.payment.status !== 'pending') {
-      return renderAccessStatus(request, reply, request.params.token, result, 'A confirmed registration cannot be changed here. Contact the organizers for help.', 409);
-    }
-    const schema = buildRegistrationSchema(event.configSnapshot.registration);
-    const values = normalizeRegistrationInput(request.body);
-    const resultData = validateRegistration(schema, request.body, (key, vars) => request.t(key, vars));
-    if (!resultData.ok) {
-      return reply.code(400).view(`${VIEWS}/form.eta`, {
-        title: request.t('Edit your Pongal registration'),
-        event,
-        values,
-        prices: event.configSnapshot.registration.prices_cents,
-        initialTotalCents: calculateFamilyTotal(values.attendees, event.configSnapshot.registration.prices_cents),
-        ageBandSummary: summarizeAgeBands(values.attendees, event.configSnapshot.registration.prices_cents),
-        errors: resultData.errors,
-        csrfToken: request.body?._csrf,
-        message: request.t('Please fix the highlighted details below.'),
-        roles: event.configSnapshot.registration.volunteer_roles,
-        phoneCountries: PHONE_COUNTRIES,
-        formAction: `/register/edit/${request.params.token}`,
-      });
-    }
-
-    try {
-      await updateRegistration(db, { event, registrationId: result.registration.id, data: resultData.data, now: now() });
-      return reply.redirect(`/register/access/${request.params.token}?updated=1`, 303);
-    } catch (error) {
-      if (error instanceof RegistrationEditError || error instanceof RegistrationOwnershipError) {
-        const updated = await findRegistrationByAccessToken(db, request.params.token, now(), config.QR_PASS_ENCRYPTION_KEY);
-        return renderAccessStatus(request, reply, request.params.token, updated, error.message, 409);
-      }
-      throw error;
-    }
+    return renderAccessStatus(request, reply, request.params.token, result, null, 409);
   });
 
   app.post('/register/access/:token/payment', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {

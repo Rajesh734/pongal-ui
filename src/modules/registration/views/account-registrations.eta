@@ -1,6 +1,9 @@
 <% layout('../../survey/views/layout', { title: it.title }) %>
     <section class="card">
       <h1><%= it.title %></h1>
+<% if (it.rows.length) { %>
+      <p class="notice registration-readonly" role="note"><%= it.t('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.') %></p>
+<% } %>
 <% if (!it.rows.length) { %>
       <p class="muted"><%= it.t('You do not have any registrations yet.') %></p>
       <p><a class="button primary" href="/register"><%= it.t('Register for Pongal') %></a></p>
@@ -8,6 +11,12 @@
 <% it.rows.forEach((row) => { %>
       <article class="registration-history">
         <h2><%= row.event.name %></h2>
+      <% if (row.venue) { %>
+        <p><%= it.t('Venue') %>: <strong><%= row.venue.name %></strong></p>
+        <p><%= it.t('Street address') %>: <%= row.venue.address %></p>
+        <p><%= it.t('Landmark') %>: <%= row.venue.landmark %></p>
+        <p><a href="<%= row.googleMapsUrl %>"><%= it.t('Open in Google Maps') %></a></p>
+      <% } %>
         <p><%= it.t('Status: {status}', { status: row.registration.status === 'confirmed' ? it.t('Confirmed') : it.t('Payment pending') }) %></p>
         <p><%= it.t('Payment: {status}', { status: row.payment.status === 'confirmed' ? it.t('Confirmed') : it.t('Pending') }) %></p>
         <p><%= it.t('Total: {amount}', { amount: '$' + (row.registration.totalCents / 100).toFixed(2) }) %></p>

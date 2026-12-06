@@ -53,6 +53,9 @@ h2 { font-size: 1.125rem; margin: 1.25rem 0 0.5rem; color: var(--maroon); }
 .card.auth-card { max-width: 32rem; margin-inline: auto; }
 .card.registration-card { max-width: 50rem; margin-inline: auto; }
 .registration-card form { max-width: 44rem; margin-inline: auto; }
+.registration-recommendation { margin: 1rem auto; padding: 1rem; border: 2px solid #d5a62e; border-left-width: 6px; border-radius: 0.625rem; background: var(--turmeric-soft); }
+.registration-recommendation h2 { margin: 0 0 0.75rem; font-size: 1.125rem; }
+.registration-recommendation__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .auth-card form { max-width: 26rem; margin-inline: auto; }
 .auth-card .g_id_signin { width: min(100%, 20rem) !important; margin: 0 auto 1rem; }
 

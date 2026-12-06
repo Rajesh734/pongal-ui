@@ -2,7 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { loadEventConfigs } from '../src/core/event-config.js';
 import { seedEvents } from '../src/db/seed-events.js';
-import { checkInPermissions, events, households, registrationAccessTokens, registrationPayments, registrations } from '../src/db/schema/index.js';
+import {
+  checkInPermissions,
+  events,
+  households,
+  registrationAccessTokens,
+  registrationAttendees,
+  registrationPayments,
+  registrationPerformances,
+  registrations,
+} from '../src/db/schema/index.js';
 import { buildApp } from '../src/server.js';
 import { createHouseholdSession, createOrLinkGoogleHousehold } from '../src/modules/auth/service.js';
 import { createHousehold } from '../src/db/repos/households.js';
@@ -120,6 +129,26 @@ describe('registration routes', () => {
     expect(duplicate.body).toMatch(/class="notice" role="alert">An active registration already exists for this household and event\./);
   });
 
+  it('recommends account creation while preserving guest registration', async () => {
+    await setup();
+    const guestPage = await app.inject('/register');
+    expect(guestPage.body).toContain('Recommended: Sign up or sign in first to track your registration status and view event updates.');
+    expect(guestPage.body).toContain('href="/signup">Sign up</a>');
+    expect(guestPage.body).toContain('href="/login">Sign in</a>');
+    expect(guestPage.body).toContain('href="#registration-form">Continue as a guest</a>');
+    expect(guestPage.body).toContain('<form id="registration-form"');
+
+    const { household } = await createOrLinkGoogleHousehold(database.db, {
+      email: 'priya@example.com',
+      name: 'Priya',
+      sub: 'google-sub-registration-prompt',
+    });
+    const { token } = await createHouseholdSession(database.db, household.id);
+    const signedInPage = await app.inject({ url: '/register', headers: { cookie: `pongal_session=${token}` } });
+    expect(signedInPage.body).not.toContain('Recommended: Sign up or sign in first');
+    expect(signedInPage.body).toContain('<form id="registration-form"');
+  });
+
   it('Guest registration saves pending payment and sends a secure access link', async () => {
     await setup();
     const form = await app.inject('/register');
@@ -161,6 +190,12 @@ describe('registration routes', () => {
     const status = await app.inject(response.headers.location);
     expect(status.statusCode).toBe(200);
     expect(status.body).toContain('Your registration is saved. Payment is pending.');
+    expect(status.body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
+    expect(status.body).toContain('43 High St, Somersworth, NH 03878');
+    expect(status.body).toContain('Located near Somersworth City Hall on High Street');
+    const [, statusMapsHref] = status.body.match(/href="([^"]+)">Open in Google Maps<\/a>/) ?? [];
+    expect(new URL(statusMapsHref.replaceAll('&#38;', '&').replaceAll('&amp;', '&')).searchParams.get('query'))
+      .toBe('43 High St, Somersworth, NH 03878');
     expect(status.body).not.toContain('data:image/png;base64,');
     expect(status.body).toContain('$60.00');
     expect(status.body).toContain('+16039700000');
@@ -205,22 +240,27 @@ describe('registration routes', () => {
 
     const editPage = await app.inject(`/register/edit/${accessToken}`);
     expect(editPage.statusCode).toBe(200);
-    expect(editPage.body).toContain('Edit your Pongal registration');
+    expect(editPage.body).toContain('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.');
+    expect(editPage.body).not.toContain('Edit your Pongal registration');
+    expect(editPage.body).not.toContain('action="/register/edit/');
     const update = await app.inject({
       method: 'POST',
       url: `/register/edit/${accessToken}`,
-      ...csrfForm(editPage, registrationPayload({
-        attendees: [{ name: 'Priya', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }],
+      ...csrfForm(status, registrationPayload({
+        contactName: 'Changed Contact',
+        attendees: [{ name: 'Changed Contact', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }],
         performances: [],
       })),
     });
-    expect(update.statusCode).toBe(303);
-    expect(update.headers.location).toBe(`/register/access/${accessToken}?updated=1`);
-    const updatedStatus = await app.inject(update.headers.location);
-    expect(updatedStatus.body).toContain('Registration updated. Submit payment details again for the new total.');
-    expect(updatedStatus.body).toContain('$35.00');
-    const [resetPayment] = await database.db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, storedRegistration.id));
-    expect(resetPayment).toMatchObject({ status: 'pending', amountCents: 3500, payerName: null, zelleReference: null, declaredAt: null });
+    expect(update.statusCode).toBe(409);
+    expect(update.body).toContain('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.');
+    const [unchangedRegistration] = await database.db.select().from(registrations).where(eq(registrations.id, storedRegistration.id));
+    const unchangedAttendees = await database.db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, storedRegistration.id));
+    const unchangedPerformances = await database.db.select().from(registrationPerformances).where(eq(registrationPerformances.registrationId, storedRegistration.id));
+    expect(unchangedRegistration.contactName).toBe('Priya');
+    expect(unchangedRegistration.totalCents).toBe(6000);
+    expect(unchangedAttendees).toHaveLength(3);
+    expect(unchangedPerformances).toHaveLength(1);
 
     const invalid = await app.inject('/register/access/not-a-valid-token');
     expect(invalid.statusCode).toBe(404);
@@ -281,6 +321,12 @@ describe('registration routes', () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain('Pongal 2027');
     expect(page.body).toContain('Payment: Confirmed');
+    expect(page.body).toContain('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.');
+    expect(page.body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
+    expect(page.body).toContain('43 High St, Somersworth, NH 03878');
+    const [, historyMapsHref] = page.body.match(/href="([^"]+)">Open in Google Maps<\/a>/) ?? [];
+    expect(new URL(historyMapsHref.replaceAll('&#38;', '&').replaceAll('&amp;', '&')).searchParams.get('query'))
+      .toBe('43 High St, Somersworth, NH 03878');
     expect(page.body).toContain('data:image/png;base64,');
     expect(page.body).not.toContain('Other attendee');
     expect(page.body).not.toContain(otherRegistration.registration.id);

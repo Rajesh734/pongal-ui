@@ -26,7 +26,7 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | GET, POST | `/register` | Registration form and submit | event-registration |
 | GET | `/register/access/:token` | Registration status, payment instructions, QR pass | event-registration |
 | POST | `/register/access/:token/payment` | Mark the Zelle payment as sent | event-registration |
-| GET, POST | `/register/edit/:token` | Edit a registration | event-registration |
+| GET, POST | `/register/edit/:token` | Read-only compatibility route for existing registration links; changes must be requested from organizers | event-registration |
 
 ## Check-in (signed-in volunteer with permission)
 | Method | Path | Purpose | Capability |

@@ -23,6 +23,13 @@ export const eventConfigSchema = z
     name: z.string().min(1),
     timezone: z.string().min(1),
     theme: z.enum(['pongal']).optional(),
+    venue: z
+      .object({
+        name: z.string().trim().min(1),
+        address: z.string().trim().min(1),
+        landmark: z.string().trim().min(1),
+      })
+      .optional(),
     days: z
       .array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must look like 2027-01-16'), label: z.string().min(1) }))
       .min(1),
@@ -58,6 +65,9 @@ export const eventConfigSchema = z
     }).optional(),
   })
   .superRefine((cfg, ctx) => {
+    if (cfg.slug === 'pongal-2027' && !cfg.venue) {
+      ctx.addIssue({ code: 'custom', path: ['venue'], message: 'is required for Pongal 2027' });
+    }
     if (!isValidTimeZone(cfg.timezone)) {
       ctx.addIssue({ code: 'custom', path: [], message: `timezone '${cfg.timezone}' is not a valid IANA timezone` });
       return;

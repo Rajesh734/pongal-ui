@@ -1,4 +1,5 @@
 <% layout('./layout', { title: it.title }) %>
+<% const venue = it.venue %>
     <section class="card home-page">
       <p class="home-eyebrow"><%= it.t('Pongal · Bhogi · Makar Sankranti') %></p>
       <h1><%= it.event.name %></h1>
@@ -11,7 +12,7 @@
       <h2><%= it.t('Event Agenda') %></h2>
       <div class="event-facts">
         <div class="event-fact"><span class="event-fact__icon" aria-hidden="true">📅</span><div><span class="event-fact__label"><%= it.t('Date') %></span><strong><%= it.t('Jan 16 - Saturday') %></strong></div></div>
-        <div class="event-fact"><span class="event-fact__icon" aria-hidden="true">📍</span><div><span class="event-fact__label"><%= it.t('Venue') %></span><strong><%= it.t('Venue details coming soon.') %></strong><span class="event-fact__detail"><%= it.t("We'll confirm the location soon and email you the details once it's finalized.") %></span></div></div>
+        <div class="event-fact"><span class="event-fact__icon" aria-hidden="true">📍</span><div><span class="event-fact__label"><%= it.t('Venue') %></span><strong><%= venue.name %></strong><span class="event-fact__detail"><span class="event-fact__label"><%= it.t('Street address') %></span><%= venue.address %></span><span class="event-fact__detail"><span class="event-fact__label"><%= it.t('Landmark') %></span><%= venue.landmark %></span><a href="<%= it.googleMapsUrl %>"><%= it.t('Open in Google Maps') %></a></div></div>
       </div>
       <ol class="agenda">
         <li><span class="agenda__icon" aria-hidden="true">📝</span><div><span class="agenda__time">2:00 – 3:00 PM</span><strong><%= it.t('Registration') %></strong></div></li>

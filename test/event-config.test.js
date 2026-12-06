@@ -21,6 +21,11 @@ describe('event config', () => {
 
   it('accepts the agreed pongal-2027 values', () => {
     const { config, surveyOpensAt, surveyClosesAt } = parseEventConfig(source, FILE);
+    expect(config.venue).toEqual({
+      name: '1899 Ballroom & Function Hall (VFW Dumont-Lessard Post 4485)',
+      address: '43 High St, Somersworth, NH 03878',
+      landmark: 'Located near Somersworth City Hall on High Street',
+    });
     expect(surveyOpensAt.toISOString()).toBe('2026-11-21T01:00:00.000Z');
     expect(surveyClosesAt.toISOString()).toBe('2026-11-25T04:59:00.000Z');
     expect(config.survey.likelihood_weights).toEqual({ definitely: 1, likely: 0.75, maybe: 0.4 });
@@ -38,6 +43,24 @@ describe('event config', () => {
     expect(config.registration.volunteer_roles.map((role) => role.code)).toEqual([
       'culturals', 'food_serving_setup', 'stage_setup', 'compere_hosting', 'decoration', 'registration_desk', 'photography', 'cleanup', 'music_dj',
     ]);
+  });
+
+  it('requires all confirmed Pongal venue fields', () => {
+    const missingAddress = source.replace('  address: "43 High St, Somersworth, NH 03878"\n', '');
+    expect(() => parseEventConfig(missingAddress, FILE)).toThrow(new RegExp(`${FILE}: venue\\.address`));
+
+    const emptyLandmark = source.replace('landmark: "Located near Somersworth City Hall on High Street"', 'landmark: ""');
+    expect(() => parseEventConfig(emptyLandmark, FILE)).toThrow(new RegExp(`${FILE}: venue\\.landmark`));
+  });
+
+  it('allows another event to omit venue details', () => {
+    const futureEvent = source
+      .replace('slug: pongal-2027', 'slug: harvest-2028')
+      .replace(
+        'venue:\n  name: "1899 Ballroom & Function Hall (VFW Dumont-Lessard Post 4485)"\n  address: "43 High St, Somersworth, NH 03878"\n  landmark: "Located near Somersworth City Hall on High Street"\n',
+        '',
+      );
+    expect(parseEventConfig(futureEvent, 'config/events/harvest-2028.yaml').config.venue).toBeUndefined();
   });
 
   it('rejects duplicate registration volunteer role codes', () => {

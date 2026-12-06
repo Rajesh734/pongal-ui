@@ -159,6 +159,30 @@ describe('language selection', () => {
     expect(register.body).toContain('രജിസ്റ്റർ ചെയ്യുക</title>');
   });
 
+  it.each(['en', 'ta', 'te', 'kn', 'ml'])('keeps Pongal venue facts unchanged and localizes the recommendation in %s', async (code) => {
+    await setup();
+    const translate = (key) => CATALOGS[code][key] ?? key;
+    const home = await app.inject({ url: '/', headers: lang(code) });
+    const registration = await app.inject({ url: '/register', headers: lang(code) });
+
+    for (const fact of [
+      '1899 Ballroom & Function Hall (VFW Dumont-Lessard Post 4485)',
+      '43 High St, Somersworth, NH 03878',
+      'Located near Somersworth City Hall on High Street',
+    ]) {
+      expect(home.body, `${code}: ${fact}`).toContain(fact.replaceAll('&', '&amp;'));
+    }
+    expect(home.body).toContain(translate('Street address'));
+    expect(home.body).toContain(translate('Landmark'));
+    expect(home.body).toContain(translate('Open in Google Maps'));
+    expect(registration.body).toContain(translate('Recommended: Sign up or sign in first to track your registration status and view event updates.'));
+    expect(registration.body).toContain(translate('Sign up'));
+    expect(registration.body).toContain(translate('Sign in'));
+    expect(registration.body).toContain(translate('Continue as a guest'));
+    expect(registration.body).toContain('href="/signup"');
+    expect(registration.body).toContain('href="/login"');
+  });
+
   it('lets the visitor change the saved language back to English', async () => {
     await setup();
     const back = await app.inject({ url: '/about?lang=en', headers: lang('ta') });

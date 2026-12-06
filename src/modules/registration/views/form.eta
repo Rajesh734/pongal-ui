@@ -12,7 +12,17 @@
       <p class="notice" role="alert"><%= it.message %></p>
 <% } %>
       <p><%= t('Register your household for {event}. Payment is completed separately by Zelle.', { event: it.event.name }) %></p>
-      <form method="post" action="<%= it.formAction ?? '/register' %>" data-validate-on-blur novalidate>
+<% if (it.showAccountRecommendation) { %>
+      <aside class="registration-recommendation">
+        <h2><%= t('Recommended: Sign up or sign in first to track your registration status and view event updates.') %></h2>
+        <div class="registration-recommendation__actions">
+          <a class="button primary" href="/signup"><%= t('Sign up') %></a>
+          <a class="button" href="/login"><%= t('Sign in') %></a>
+          <a href="#registration-form"><%= t('Continue as a guest') %></a>
+        </div>
+      </aside>
+<% } %>
+      <form id="registration-form" method="post" action="<%= it.formAction ?? '/register' %>" data-validate-on-blur novalidate>
         <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
         <section class="form-section" aria-labelledby="contact-heading">
           <h2 id="contact-heading" class="form-section__title"><span class="step" aria-hidden="true">1</span> <%= t('Contact details') %></h2>
