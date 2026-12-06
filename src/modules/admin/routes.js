@@ -1,9 +1,12 @@
+import { eq } from 'drizzle-orm';
 import { ADMIN_ACCESS_DENIED, ADMIN_ACCESS_UNAVAILABLE, ADMIN_DEV_WARNING, ADMIN_DISABLED_WARNING, AdminAccessError, createAdminVerifier } from './auth.js';
 import { surveyState } from '../../core/survey-state.js';
 import { countActiveResponses, findEventBySlug, listEvents } from '../survey/repo.js';
 import { listSurveyExportRows, surveyCsv } from '../survey/export.js';
-import { timestampInZone } from '../../core/time.js';
+import { isValidLocalDate, timestampInZone } from '../../core/time.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
+import { inTransaction, writeHistory } from '../../db/history.js';
+import { events as eventTable } from '../../db/schema/index.js';
 import {
   CheckInPermissionError,
   grantCheckInPermission,
@@ -59,6 +62,68 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
       ...(await countActiveResponses(db, event.id)),
     })));
     return reply.view('modules/admin/views/home.eta', { title: request.t('Organizer dashboard'), adminEmail: request.adminEmail, rows });
+  });
+
+  async function renderDeadlinePage(request, reply, events, event, {
+    message = null,
+    messageIsError = false,
+    statusCode = 200,
+    deadlineValue = event?.registrationDeadlineDate ?? '',
+  } = {}) {
+    return reply.code(statusCode).view('modules/admin/views/registration-deadline.eta', {
+      title: 'Registration deadline',
+      adminEmail: request.adminEmail,
+      events,
+      event,
+      deadlineValue,
+      message: message ?? (request.query.updated === '1' ? 'Registration deadline updated.' : null),
+      messageIsError,
+      csrfToken: issueCsrfToken(request, reply, config),
+    });
+  }
+
+  app.get('/registration-deadline', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send('No registration event is available.');
+    return renderDeadlinePage(request, reply, events, event);
+  });
+
+  app.post('/registration-deadline', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const submittedEvent = events.find((candidate) => candidate.slug === request.body?.event);
+    const event = submittedEvent ?? selectEvent(events, request.body?.event);
+    if (!event) return reply.code(404).send('No registration event is available.');
+    if (!submittedEvent) {
+      return renderDeadlinePage(request, reply, events, event, {
+        message: 'Choose a valid registration event.',
+        messageIsError: true,
+        statusCode: 400,
+      });
+    }
+
+    const deadline = request.body?.deadline;
+    if (!isValidLocalDate(deadline)) {
+      return renderDeadlinePage(request, reply, events, event, {
+        message: 'Enter a valid registration deadline date.',
+        messageIsError: true,
+        statusCode: 400,
+        deadlineValue: event.registrationDeadlineDate,
+      });
+    }
+
+    await inTransaction(db, async (tx) => {
+      const [updated] = await tx
+        .update(eventTable)
+        .set({ registrationDeadlineDate: deadline, updatedAt: now() })
+        .where(eq(eventTable.id, event.id))
+        .returning();
+      if (!updated) throw new Error(`Registration event '${event.slug}' disappeared while saving its deadline.`);
+      await writeHistory(tx, 'event', updated.id, 'update', updated, request.adminEmail);
+    });
+    return reply.redirect(`/admin/registration-deadline?event=${encodeURIComponent(event.slug)}&updated=1`, 303);
   });
 
   app.get('/registrations', async (request, reply) => {

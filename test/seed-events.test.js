@@ -28,6 +28,7 @@ describe('event seeding', () => {
     const event = await stored();
     expect(event).toBeDefined();
     expect(event.configSnapshot.slug).toBe('pongal-2027');
+    expect(event.registrationDeadlineDate).toBe('2026-12-27');
     const days = await db.select().from(eventDays).where(eq(eventDays.eventId, event.id));
     expect(days).toHaveLength(2);
     const history = await eventHistory();
@@ -43,6 +44,15 @@ describe('event seeding', () => {
     expect(formatInZone(event.surveyClosesAt, event.timezone)).toBe('Wed, Nov 25, 11:59 PM ET');
     const actions = (await eventHistory()).map((h) => [h.action, h.actor]);
     expect(actions).toEqual([['create', 'system'], ['update', 'system']]);
+  });
+
+  it('preserves an organizer deadline override when event config changes', async () => {
+    await seedEvents(db, [original], silentLogger);
+    const event = await stored();
+    await db.update(events).set({ registrationDeadlineDate: '2027-01-03' }).where(eq(events.id, event.id));
+    const changed = parseEventConfig(source.replace('closes_at: 2026-11-24T23:59', 'closes_at: 2026-11-25T23:59'), FILE);
+    await seedEvents(db, [changed], silentLogger);
+    expect((await stored()).registrationDeadlineDate).toBe('2027-01-03');
   });
 
   it('Unchanged file', async () => {

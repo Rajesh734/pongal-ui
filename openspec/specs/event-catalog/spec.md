@@ -54,6 +54,18 @@ At startup the system SHALL create or update each configured event and its days 
 - **WHEN** the server restarts with an unchanged event file
 - **THEN** no `change_history` row is written for that event
 
+### Requirement: Registration deadline default and organizer override
+Registration-enabled event configuration SHALL provide a valid calendar-date deadline. The default SHALL seed the event's active registration deadline; an organizer's later database override MUST be preserved during restarts and config reseeding.
+
+#### Scenario: Pongal 2027 deadline default
+- **WHEN** the event is seeded from `pongal-2027.yaml`
+- **THEN** its initial registration deadline is December 27, 2026
+
+#### Scenario: Organizer override survives reseeding
+- **GIVEN** an organizer has changed an event's active registration deadline
+- **WHEN** the application restarts or the event config is reseeded
+- **THEN** the active organizer-selected deadline remains unchanged
+
 ### Requirement: Past events kept when their file is removed
 Removing an event file MUST NOT remove or change the stored event, its days or anything linked to it.
 

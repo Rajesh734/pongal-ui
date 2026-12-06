@@ -37,7 +37,7 @@ erDiagram
 | `household_auth` | `household_id` (FK) | `password_hash` and/or `google_sub` (unique); at least one required; optional validated `google_picture_url`; `email_verified_at` |
 | `household_sessions` | `id` | `token_hash` unique (only the hash is stored); `expires_at > created_at`; `revoked_at` |
 | `email_verification_tokens` | `id` | `token_hash` unique; `expires_at`; `consumed_at` |
-| `events` | `id` | `slug` unique `[a-z0-9-]+`; `timezone`; `survey_opens_at < survey_closes_at`; `config_snapshot` jsonb + `config_hash` (from `config/events/*.yaml`) |
+| `events` | `id` | `slug` unique `[a-z0-9-]+`; `timezone`; `survey_opens_at < survey_closes_at`; nullable `registration_deadline_date` (active date, may be changed by an organizer); `config_snapshot` jsonb + `config_hash` (from `config/events/*.yaml`) |
 | `event_days` | `id` | unique (`event_id`, `day_date`); `label`; `sort` |
 | `change_history` | bigint identity | `entity_type`, `entity_id`, `action` in create/update/delete/restore/anonymize, `snapshot` jsonb, `actor`; index (`entity_type`, `entity_id`, `created_at`) |
 | `survey_responses` | `id` | unique active (`event_id`, `household_id`) where `deleted_at` is null; `food_code`, `cultural_code`, `contribution_code`; `comments` max 2000; `consent_at`; `edit_token_hash` unique |

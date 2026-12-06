@@ -34,12 +34,46 @@ afterEach(async () => {
   emails = undefined;
 });
 
-async function setup() {
+it('accepts registrations through the deadline and closes at midnight on the following day', async () => {
+  let currentTime = new Date('2026-12-28T04:59:59.999Z');
+  await setup({ now: () => currentTime });
+  const form = await app.inject('/register');
+  expect(form.statusCode).toBe(200);
+  expect(form.body).toContain('<form id="registration-form"');
+
+  const accepted = await app.inject({
+    method: 'POST',
+    url: '/register',
+    ...csrfForm(form, registrationPayload()),
+  });
+  expect(accepted.statusCode).toBe(303);
+
+  currentTime = new Date('2026-12-28T05:00:00.000Z');
+  const closed = await app.inject('/register');
+  expect(closed.statusCode).toBe(200);
+  expect(closed.body).toContain('Online registration is closed. The deadline was December 27, 2026.');
+  expect(closed.body).not.toContain('<form id="registration-form"');
+
+  const rejected = await app.inject({
+    method: 'POST',
+    url: '/register',
+    ...csrfForm(form, registrationPayload({
+      contactEmail: 'late@example.com',
+      attendees: [{ name: 'Late family', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }],
+    })),
+  });
+  expect(rejected.statusCode).toBe(410);
+  expect(rejected.body).toContain('Online registration is closed.');
+  expect(await database.db.select().from(registrations)).toHaveLength(1);
+});
+
+async function setup({ now = () => new Date('2026-12-15T17:00:00.000Z') } = {}) {
   database = await migratedMemoryDb();
   await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
   emails = [];
   app = await buildApp(testConfig({ APP_BASE_URL, QR_PASS_ENCRYPTION_KEY: QR_KEY }), {
     database,
+    now,
     mailer: {
       sendRegistrationAccessEmail: async (message) => {
         emails.push(message);
@@ -154,6 +188,7 @@ describe('registration routes', () => {
     const form = await app.inject('/register');
     expect(form.statusCode).toBe(200);
     expect(form.body).toContain('Register for Pongal 2027');
+    expect(form.body).toContain('Registration is open through December 27, 2026 and closes at midnight after that date.');
     expect(form.body).toContain('11+ (adult primary contact) - $35');
     expect(form.body).toContain('<input type="hidden" name="attendeeAgeBand" value="11_plus">');
     expect(form.body).toContain('5-10 - $25');

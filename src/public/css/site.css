@@ -54,6 +54,7 @@ h2 { font-size: 1.125rem; margin: 1.25rem 0 0.5rem; color: var(--maroon); }
 .card.registration-card { max-width: 50rem; margin-inline: auto; }
 .registration-card form { max-width: 44rem; margin-inline: auto; }
 .registration-recommendation { margin: 1rem auto; padding: 1rem; border: 2px solid #d5a62e; border-left-width: 6px; border-radius: 0.625rem; background: var(--turmeric-soft); }
+.registration-deadline { margin: 1rem 0; padding: 0.75rem 1rem; border-left: 4px solid var(--marigold); border-radius: 0.25rem; background: var(--turmeric-soft); font-weight: 700; }
 .registration-recommendation h2 { margin: 0 0 0.75rem; font-size: 1.125rem; }
 .registration-recommendation__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .registration-history { margin: 1rem 0 0; padding: 1rem; border: 1px solid #ecd9a8; border-left: 5px solid var(--marigold); border-radius: 0.625rem; background: #fff; }

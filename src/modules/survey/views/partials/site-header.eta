@@ -1,7 +1,7 @@
 <%
   const t = it.t ?? ((key) => key);
   const navLinks = it.adminPath
-    ? [['/admin', t('Dashboard')], ['/admin/registrations', t('Registrations')], ['/admin/payments', t('Payments')], ['/admin/volunteers', t('Volunteers')], ['/admin/check-in-access', t('Check-in Access')], ['/check-in', t('Scan Passes')], ['/', t('Public site')]]
+    ? [['/admin', t('Dashboard')], ['/admin/registrations', t('Registrations')], ['/admin/registration-deadline', t('Registration deadline')], ['/admin/payments', t('Payments')], ['/admin/volunteers', t('Volunteers')], ['/admin/check-in-access', t('Check-in Access')], ['/check-in', t('Scan Passes')], ['/', t('Public site')]]
     : [['/', t('Home')], ['/about', t('About')], ['/register', t('Register')]];
   const navLabel = it.adminPath ? t('Organizer navigation') : t('Main navigation');
   const mobileNavLabel = it.adminPath ? t('Organizer mobile navigation') : t('Main mobile navigation');

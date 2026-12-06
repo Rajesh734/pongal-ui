@@ -266,6 +266,7 @@ export default {
   // Organizer pages
   "Organizer dashboard": "నిర్వాహకుల డ్యాష్‌బోర్డ్",
   "Registrations": "నమోదులు",
+  "Registration deadline": "నమోదు గడువు",
   "Payment confirmed and entry pass issued.": "చెల్లింపు నిర్ధారించబడి ప్రవేశ పాస్ జారీ చేయబడింది.",
   "Payments": "చెల్లింపులు",
   "Volunteers": "స్వచ్ఛంద సేవకులు",
@@ -288,6 +289,8 @@ export default {
   "Legacy interest survey": "పాత ఆసక్తి సర్వే",
   "No surveys have been configured.": "ఏ సర్వేలూ సెట్ చేయలేదు.",
   "State": "స్థితి",
+  "Registration is open through {date} and closes at midnight after that date.": "నమోదు {date} వరకు తెరిచి ఉంటుంది; ఆ తర్వాతి రోజు అర్ధరాత్రి మూసివేయబడుతుంది.",
+  "Online registration is closed. The deadline was {date}.": "ఆన్‌లైన్ నమోదు మూసివేయబడింది. గడువు {date}.",
   "Open": "తెరిచి ఉంది",
   "Not open": "ఇంకా తెరవలేదు",
   "Closed": "మూసివేయబడింది",

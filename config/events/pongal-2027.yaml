@@ -44,6 +44,7 @@ survey:
     - { code: flexible, label: "Flexible" }
   comments_max: 500
 registration:
+  deadline: 2026-12-27
   prices_cents:
     age_11_plus: 3500
     age_5_to_10: 2500

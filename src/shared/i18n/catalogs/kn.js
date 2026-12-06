@@ -266,6 +266,7 @@ export default {
   // Organizer pages
   "Organizer dashboard": "ಸಂಘಟಕರ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
   "Registrations": "ನೋಂದಣಿಗಳು",
+  "Registration deadline": "ನೋಂದಣಿಯ ಕೊನೆಯ ದಿನ",
   "Payment confirmed and entry pass issued.": "ಪಾವತಿ ದೃಢೀಕರಿಸಿ ಪ್ರವೇಶ ಪಾಸ್ ನೀಡಲಾಗಿದೆ.",
   "Payments": "ಪಾವತಿಗಳು",
   "Volunteers": "ಸ್ವಯಂಸೇವಕರು",
@@ -288,6 +289,8 @@ export default {
   "Legacy interest survey": "ಹಳೆಯ ಆಸಕ್ತಿ ಸಮೀಕ್ಷೆ",
   "No surveys have been configured.": "ಯಾವುದೇ ಸಮೀಕ್ಷೆಗಳನ್ನು ಹೊಂದಿಸಿಲ್ಲ.",
   "State": "ಸ್ಥಿತಿ",
+  "Registration is open through {date} and closes at midnight after that date.": "ನೋಂದಣಿ {date} ವರೆಗೆ ತೆರೆದಿರುತ್ತದೆ ಮತ್ತು ಅದರ ಮುಂದಿನ ದಿನದ ಮಧ್ಯರಾತ್ರಿಯಲ್ಲಿ ಮುಚ್ಚುತ್ತದೆ.",
+  "Online registration is closed. The deadline was {date}.": "ಆನ್‌ಲೈನ್ ನೋಂದಣಿ ಮುಚ್ಚಲಾಗಿದೆ. ಕೊನೆಯ ದಿನ {date}.",
   "Open": "ತೆರೆದಿದೆ",
   "Not open": "ಇನ್ನೂ ತೆರೆದಿಲ್ಲ",
   "Closed": "ಮುಚ್ಚಲಾಗಿದೆ",

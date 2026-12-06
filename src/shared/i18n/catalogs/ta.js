@@ -266,6 +266,7 @@ export default {
   // Organizer pages
   "Organizer dashboard": "ஏற்பாட்டாளர் முகப்புப் பலகை",
   "Registrations": "பதிவுகள்",
+  "Registration deadline": "பதிவுக்கான கடைசி தேதி",
   "Payment confirmed and entry pass issued.": "பணம் உறுதிசெய்யப்பட்டு நுழைவுச் சீட்டு வழங்கப்பட்டது.",
   "Payments": "பணச் செலுத்தல்கள்",
   "Volunteers": "தன்னார்வலர்கள்",
@@ -288,6 +289,8 @@ export default {
   "Legacy interest survey": "முந்தைய ஆர்வக் கணக்கெடுப்பு",
   "No surveys have been configured.": "கணக்கெடுப்புகள் எதுவும் அமைக்கப்படவில்லை.",
   "State": "நிலை",
+  "Registration is open through {date} and closes at midnight after that date.": "பதிவு {date} வரை திறந்திருக்கும்; அதற்கடுத்த நாளின் நள்ளிரவில் மூடப்படும்.",
+  "Online registration is closed. The deadline was {date}.": "இணையப் பதிவு மூடப்பட்டது. கடைசி தேதி {date}.",
   "Open": "திறந்துள்ளது",
   "Not open": "இன்னும் திறக்கவில்லை",
   "Closed": "மூடப்பட்டது",

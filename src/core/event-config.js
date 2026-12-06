@@ -4,12 +4,16 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { ConfigError } from './errors.js';
-import { isValidTimeZone, localToUtc } from './time.js';
+import { isValidLocalDate, isValidTimeZone, localToUtc } from './time.js';
 
 const code = z.string().regex(/^[a-z0-9_]+$/, 'must use lower-case letters, digits and _');
 const option = z.object({ code, label: z.string().min(1) });
 const options = z.array(option).min(1);
 const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'must look like 2026-11-20T20:00');
+const dateOnly = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'must look like 2026-12-27')
+  .refine(isValidLocalDate, 'must be a valid calendar date');
 const weight = z.number().min(0).max(1);
 const count = z.number().int().min(0);
 const positiveInt = z.number().int().positive();
@@ -49,6 +53,7 @@ export const eventConfigSchema = z
       comments_max: z.number().int().positive(),
     }),
     registration: z.object({
+      deadline: dateOnly,
       prices_cents: z.object({
         age_11_plus: count,
         age_5_to_10: count,

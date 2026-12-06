@@ -37,6 +37,7 @@ describe('event config', () => {
     expect(config.survey.max_total_people).toBe(15);
     expect(config.survey.comments_max).toBe(500);
     expect(config.registration.prices_cents).toEqual({ age_11_plus: 3500, age_5_to_10: 2500, under_5: 0 });
+    expect(config.registration.deadline).toBe('2026-12-27');
     expect(config.registration.performance_duration_minutes).toEqual({ solo: 4, group_2_to_4: 5, group_5_plus: 7 });
     expect(config.registration.max_performances).toBe(2);
     expect(config.registration.zelle_phone).toBe('+16039700000');
@@ -66,6 +67,11 @@ describe('event config', () => {
   it('rejects duplicate registration volunteer role codes', () => {
     const bad = source.replace('- { code: music_dj, label: "Music/DJ" }', '- { code: cleanup, label: "Music/DJ" }');
     expect(() => parseEventConfig(bad, FILE)).toThrow(`${FILE}: duplicate code 'cleanup' in registration.volunteer_roles`);
+  });
+
+  it('rejects an invalid registration deadline date', () => {
+    const bad = source.replace('deadline: 2026-12-27', 'deadline: 2026-02-30');
+    expect(() => parseEventConfig(bad, FILE)).toThrow(`${FILE}: registration.deadline must be a valid calendar date`);
   });
 
   it('Close before open', () => {

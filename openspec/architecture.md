@@ -50,7 +50,7 @@ Admin routes live under `/admin` and require a valid Cloudflare Access JWT (`Cf-
 - Not translated: organizer pages, CSV exports, text visitors typed.
 
 ## Event configuration
-`config/events/<slug>.yaml` defines days, survey options and weights, registration prices, performance limits, Zelle phone and volunteer roles. Startup validates it with Zod and upserts the event by slug, storing a snapshot and a hash so history is written only when something changed. Option codes never change; labels may.
+`config/events/<slug>.yaml` defines days, survey options and weights, registration deadline default, prices, performance limits, Zelle phone and volunteer roles. Startup validates it with Zod and upserts the event by slug, storing a snapshot and a hash so history is written only when something changed. The active `registration_deadline_date` is stored separately so an organizer's admin update survives restarts and config reseeding. Option codes never change; labels may.
 
 ## Email
 Nodemailer over SMTP, optional (enabled when `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` are set; `SMTP_PORT` defaults to 587). Three emails: survey edit link, account verification, registration access link. Each is written in the visitor's language and limited to 3 per recipient per hour.
@@ -95,6 +95,7 @@ survey:
   contribution_options: [{ code: usd_20, label: "$20" }]
   comments_max: 500
 registration:
+  deadline: 2026-12-27             # active through this local date; closes at midnight the next day
   prices_cents: { age_11_plus: 3500, age_5_to_10: 2500, under_5: 0 }
   max_performances: 2
   performance_duration_minutes: { solo: 4, group_2_to_4: 5, group_5_plus: 7 }

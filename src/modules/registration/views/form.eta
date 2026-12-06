@@ -12,6 +12,10 @@
       <p class="notice" role="alert"><%= it.message %></p>
 <% } %>
       <p><%= t('Register your household for {event}. Payment is completed separately by Zelle.', { event: it.event.name }) %></p>
+<% if (it.registrationClosed) { %>
+      <p class="notice" role="status"><%= t('Online registration is closed. The deadline was {date}.', { date: it.registrationDeadlineLabel }) %></p>
+<% } else { %>
+      <p class="registration-deadline" role="status"><%= t('Registration is open through {date} and closes at midnight after that date.', { date: it.registrationDeadlineLabel }) %></p>
 <% if (it.showAccountRecommendation) { %>
       <aside class="registration-recommendation">
         <h2><%= t('Recommended: Sign up or sign in first to track your registration status and view event updates.') %></h2>
@@ -243,5 +247,8 @@
         <button class="button primary" type="submit"><%= t('Continue to payment instructions') %></button>
         </section>
       </form>
+<% } %>
     </section>
+<% if (!it.registrationClosed) { %>
     <script type="module" src="/public/js/registration.js"></script>
+<% } %>

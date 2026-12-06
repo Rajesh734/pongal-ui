@@ -21,6 +21,19 @@ The system SHALL allow a household to submit a registration as a guest or while 
 - **WHEN** a guest opens an expired or invalid registration link
 - **THEN** the system reveals no registration details and displays "This registration link is no longer valid."
 
+### Requirement: Registration deadline is enforced
+The system SHALL accept new registrations through the event's configured deadline date and SHALL close new registrations at 12:00 AM on the following calendar day in the event timezone. The current deadline MUST be displayed on the registration page, and requests submitted after the cutoff MUST NOT create registrations.
+
+#### Scenario: Registration is open through the deadline date
+- **GIVEN** the deadline is December 27, 2026 in `America/New_York`
+- **WHEN** a household submits a valid registration before December 28 at 12:00 AM Eastern
+- **THEN** the registration is accepted and the page states that registration closes at midnight after December 27
+
+#### Scenario: Registration closes at the following midnight
+- **GIVEN** the deadline is December 27, 2026 in `America/New_York`
+- **WHEN** a household opens or submits the form at or after December 28 at 12:00 AM Eastern
+- **THEN** the page states registration is closed, no registration form is offered, and a submitted request creates no registration
+
 ### Requirement: Attendee names and age bands
 Each registration MUST include a named primary contact in the first attendee row. The primary contact MUST use the age-11-or-older band, which the portal treats as the adult contact band, and the form MUST NOT allow that age band to change or remove the primary contact. Additional attendees MAY use any configured age band.
 

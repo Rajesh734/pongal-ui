@@ -266,6 +266,7 @@ export default {
   // Organizer pages
   "Organizer dashboard": "സംഘാടക ഡാഷ്ബോർഡ്",
   "Registrations": "രജിസ്ട്രേഷനുകൾ",
+  "Registration deadline": "രജിസ്ട്രേഷൻ അവസാന തീയതി",
   "Payment confirmed and entry pass issued.": "പണമടയ്ക്കൽ സ്ഥിരീകരിച്ച് പ്രവേശന പാസ് നൽകി.",
   "Payments": "പണമടയ്ക്കലുകൾ",
   "Volunteers": "സന്നദ്ധപ്രവർത്തകർ",
@@ -288,6 +289,8 @@ export default {
   "Legacy interest survey": "പഴയ താൽപര്യ സർവേ",
   "No surveys have been configured.": "സർവേകളൊന്നും സജ്ജമാക്കിയിട്ടില്ല.",
   "State": "നില",
+  "Registration is open through {date} and closes at midnight after that date.": "രജിസ്ട്രേഷൻ {date} വരെ തുറന്നിരിക്കും; അതിന് ശേഷമുള്ള ദിവസത്തിന്റെ അർദ്ധരാത്രിയിൽ അടയ്ക്കും.",
+  "Online registration is closed. The deadline was {date}.": "ഓൺലൈൻ രജിസ്ട്രേഷൻ അടച്ചു. അവസാന തീയതി {date}.",
   "Open": "തുറന്നിരിക്കുന്നു",
   "Not open": "ഇതുവരെ തുറന്നിട്ടില്ല",
   "Closed": "അടച്ചു",

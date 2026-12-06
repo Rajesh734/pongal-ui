@@ -3,8 +3,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/server.js';
 import { loadEventConfigs } from '../src/core/event-config.js';
 import { seedEvents } from '../src/db/seed-events.js';
-import { events } from '../src/db/schema/index.js';
-import { checkInPermissions, registrationPasses, registrationPayments, registrations } from '../src/db/schema/index.js';
+import { changeHistory, checkInPermissions, events, registrationPasses, registrationPayments, registrations } from '../src/db/schema/index.js';
 import { eq } from 'drizzle-orm';
 import { createRegistration, declarePaymentSent } from '../src/modules/registration/service.js';
 import { revealProtectedPass } from '../src/modules/registration/pass-tokens.js';
@@ -92,7 +91,7 @@ describe('organizer portal reports', () => {
     await setup();
     const home = await app.inject({ url: '/admin', headers: adminHeaders() });
     expect(home.statusCode).toBe(200);
-    for (const route of ['/admin/registrations', '/admin/payments', '/admin/volunteers', '/admin/check-in-access']) {
+    for (const route of ['/admin/registrations', '/admin/registration-deadline', '/admin/payments', '/admin/volunteers', '/admin/check-in-access']) {
       expect(home.body).toContain(route);
     }
     expect(home.body).toContain('aria-label="Organizer navigation"');
@@ -111,6 +110,41 @@ describe('organizer portal reports', () => {
     expect(pending.body).not.toContain('<th>Email</th>');
     const confirmed = await app.inject({ url: '/admin/registrations?event=pongal-2027&status=confirmed', headers: adminHeaders() });
     expect(confirmed.body).toContain('No registrations match these filters.');
+  });
+
+  it('lets organizers update the registration deadline and records the change', async () => {
+    await setup();
+    const page = await app.inject({ url: '/admin/registration-deadline?event=pongal-2027', headers: adminHeaders() });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('value="2026-12-27"');
+    expect(page.body).toContain('close at 12:00 AM on the following day');
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/admin/registration-deadline',
+      ...adminForm(page, { event: 'pongal-2027', deadline: '2026-02-30' }),
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.body).toContain('Enter a valid registration deadline date.');
+
+    const updated = await app.inject({
+      method: 'POST',
+      url: '/admin/registration-deadline',
+      ...adminForm(page, { event: 'pongal-2027', deadline: '2027-01-03' }),
+    });
+    expect(updated.statusCode).toBe(303);
+    expect(updated.headers.location).toBe('/admin/registration-deadline?event=pongal-2027&updated=1');
+
+    const [event] = await database.db.select().from(events).where(eq(events.slug, 'pongal-2027'));
+    expect(event.registrationDeadlineDate).toBe('2027-01-03');
+    const history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, event.id));
+    expect(history.at(-1)).toMatchObject({ entityType: 'event', action: 'update', actor: 'organizer@example.com' });
+
+    const publicForm = await app.inject('/register');
+    expect(publicForm.body).toContain('Registration is open through January 3, 2027');
+    await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
+    const [reseeded] = await database.db.select().from(events).where(eq(events.slug, 'pongal-2027'));
+    expect(reseeded.registrationDeadlineDate).toBe('2027-01-03');
   });
 
   it('shows pending payment details and associates volunteer roles to the named attendee', async () => {
@@ -193,7 +227,7 @@ describe('organizer portal reports', () => {
 
   it('denies organizer reports and CSV without Cloudflare Access', async () => {
     await setup();
-    for (const route of ['/admin/registrations', '/admin/payments', '/admin/volunteers', '/admin/check-in-access']) {
+    for (const route of ['/admin/registrations', '/admin/registration-deadline', '/admin/payments', '/admin/volunteers', '/admin/check-in-access']) {
       expect((await app.inject(route)).statusCode).toBe(403);
     }
     expect((await app.inject('/admin/registrations.csv?event=pongal-2027')).statusCode).toBe(403);

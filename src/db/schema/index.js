@@ -70,6 +70,7 @@ export const events = pgTable(
     timezone: text('timezone').notNull(),
     surveyOpensAt: tstz('survey_opens_at').notNull(),
     surveyClosesAt: tstz('survey_closes_at').notNull(),
+    registrationDeadlineDate: date('registration_deadline_date'),
     configSnapshot: jsonb('config_snapshot').notNull(),
     configHash: text('config_hash').notNull(),
     createdAt: tstz('created_at').notNull().defaultNow(),

@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { clientIp } from '../../core/abuse.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
 import { googleMapsSearchUrl } from '../../core/site.js';
+import { localToUtc } from '../../core/time.js';
 import { events } from '../../db/schema/index.js';
 import { findHouseholdSession } from '../auth/service.js';
 import { PHONE_COUNTRIES, splitPhoneE164 } from '../../shared/phone-countries.js';
@@ -42,6 +43,21 @@ function formatAmount(cents) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 }
 
+function deadlineCloseAt(deadline, timezone) {
+  const nextDay = new Date(`${deadline}T00:00:00.000Z`);
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  return localToUtc(`${nextDay.toISOString().slice(0, 10)}T00:00`, timezone);
+}
+
+function formatDeadlineDate(deadline, locale) {
+  return new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${deadline}T12:00:00.000Z`));
+}
+
 export async function registrationRoutes(app, { db, config, mailer = null, now = () => new Date() } = {}) {
   const submissionLimit = app.rateLimit({
     max: 10,
@@ -66,7 +82,35 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
 
   async function currentEvent() {
     const [event] = await db.select().from(events).where(eq(events.slug, 'pongal-2027'));
-    return event?.configSnapshot?.registration ? event : null;
+    return event?.configSnapshot?.registration && event.registrationDeadlineDate ? event : null;
+  }
+
+  function renderRegistrationForm(request, reply, event, values, {
+    errors = {},
+    message = null,
+    title = request.t('Register for {event}', { event: event.name }),
+    statusCode = 200,
+    currentTime = now(),
+  } = {}) {
+    const prices = event.configSnapshot.registration.prices_cents;
+    const closed = currentTime >= deadlineCloseAt(event.registrationDeadlineDate, event.timezone);
+    return reply.code(statusCode).view(`${VIEWS}/form.eta`, {
+      title,
+      event,
+      showAccountRecommendation: !closed && !request.registrationAccount,
+      registrationClosed: closed,
+      registrationDeadlineLabel: formatDeadlineDate(event.registrationDeadlineDate, request.locale),
+      values,
+      prices,
+      initialTotalCents: calculateFamilyTotal(values.attendees, prices),
+      ageBandSummary: summarizeAgeBands(values.attendees, prices),
+      errors,
+      csrfToken: request.method === 'GET' ? issueCsrfToken(request, reply, config) : request.body?._csrf ?? '',
+      message,
+      roles: event.configSnapshot.registration.volunteer_roles,
+      phoneCountries: PHONE_COUNTRIES,
+      formAction: '/register',
+    });
   }
 
   app.get('/register', async (request, reply) => {
@@ -75,58 +119,38 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     const household = request.registrationAccount?.household;
     const mobile = splitPhoneE164(household?.mobileE164);
     const whatsapp = splitPhoneE164(household?.whatsappE164);
-    return reply.view(`${VIEWS}/form.eta`, {
-      title: request.t('Register for {event}', { event: event.name }),
-      event,
-      showAccountRecommendation: !request.registrationAccount,
-      values: {
-        contactName: household?.name ?? '',
-        contactEmail: household?.email ?? '',
-        mobileCountryCode: mobile.countryCode,
-        mobileNumber: mobile.number,
-        mobileOtherCountryCode: mobile.otherCountryCode,
-        whatsappCountryCode: whatsapp.countryCode,
-        whatsappNumber: whatsapp.number,
-        whatsappOtherCountryCode: whatsapp.otherCountryCode,
-        whatsappSameAsMobile: Boolean(household?.whatsappE164) && household.whatsappE164 === household.mobileE164,
-        whatsappConsent: Boolean(household?.whatsappConsentAt),
-        attendees: [{ name: household?.name ?? '', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }],
-        performances: [],
-      },
-      prices: event.configSnapshot.registration.prices_cents,
-      initialTotalCents: event.configSnapshot.registration.prices_cents.age_11_plus,
-      ageBandSummary: summarizeAgeBands([{ ageBand: '11_plus' }], event.configSnapshot.registration.prices_cents),
-      errors: {},
-      csrfToken: issueCsrfToken(request, reply, config),
-      message: null,
-      roles: event.configSnapshot.registration.volunteer_roles,
-      phoneCountries: PHONE_COUNTRIES,
-      formAction: '/register',
+    return renderRegistrationForm(request, reply, event, {
+      contactName: household?.name ?? '',
+      contactEmail: household?.email ?? '',
+      mobileCountryCode: mobile.countryCode,
+      mobileNumber: mobile.number,
+      mobileOtherCountryCode: mobile.otherCountryCode,
+      whatsappCountryCode: whatsapp.countryCode,
+      whatsappNumber: whatsapp.number,
+      whatsappOtherCountryCode: whatsapp.otherCountryCode,
+      whatsappSameAsMobile: Boolean(household?.whatsappE164) && household.whatsappE164 === household.mobileE164,
+      whatsappConsent: Boolean(household?.whatsappConsentAt),
+      attendees: [{ name: household?.name ?? '', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }],
+      performances: [],
     });
   });
 
   app.post('/register', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {
     const event = await currentEvent();
     if (!event) return reply.callNotFound();
-    const schema = buildRegistrationSchema(event.configSnapshot.registration);
+    const currentTime = now();
     const values = normalizeRegistrationInput(request.body);
-    const prices = event.configSnapshot.registration.prices_cents;
+    if (currentTime >= deadlineCloseAt(event.registrationDeadlineDate, event.timezone)) {
+      return renderRegistrationForm(request, reply, event, values, { statusCode: 410, currentTime });
+    }
+    const schema = buildRegistrationSchema(event.configSnapshot.registration);
     const result = validateRegistration(schema, request.body, (key, vars) => request.t(key, vars));
     if (!result.ok) {
-      return reply.code(400).view(`${VIEWS}/form.eta`, {
-        title: request.t('Register for {event}', { event: event.name }),
-        event,
-        showAccountRecommendation: !request.registrationAccount,
-        values,
-        prices,
-        initialTotalCents: calculateFamilyTotal(values.attendees, prices),
-        ageBandSummary: summarizeAgeBands(values.attendees, prices),
+      return renderRegistrationForm(request, reply, event, values, {
         errors: result.errors,
-        csrfToken: request.body?._csrf,
         message: request.t('Please fix the highlighted details below.'),
-        roles: event.configSnapshot.registration.volunteer_roles,
-        phoneCountries: PHONE_COUNTRIES,
-        formAction: '/register',
+        statusCode: 400,
+        currentTime,
       });
     }
 
@@ -144,22 +168,14 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       return reply.redirect(`/register/access/${created.accessToken}`, 303);
     } catch (error) {
       if (error instanceof RegistrationConflictError || error instanceof RegistrationOwnershipError) {
-        return reply.code(409).view(`${VIEWS}/form.eta`, {
-          title: request.t('Registration needs attention'),
-          event,
-          showAccountRecommendation: !request.registrationAccount,
-          values,
-          prices,
-          initialTotalCents: calculateFamilyTotal(values.attendees, prices),
-          ageBandSummary: summarizeAgeBands(values.attendees, prices),
+        return renderRegistrationForm(request, reply, event, values, {
           errors: {},
-          csrfToken: request.body?._csrf,
+          title: request.t('Registration needs attention'),
           message: error instanceof RegistrationOwnershipError
             ? request.t('Use the email address linked to your household account.')
             : request.t(error.message),
-          roles: event.configSnapshot.registration.volunteer_roles,
-          phoneCountries: PHONE_COUNTRIES,
-          formAction: '/register',
+          statusCode: 409,
+          currentTime,
         });
       }
       throw error;

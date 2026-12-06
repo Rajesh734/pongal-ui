@@ -38,6 +38,7 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | Method | Path | Purpose | Capability |
 |---|---|---|---|
 | GET | `/admin` | Dashboard | organizer-operations |
+| GET, POST | `/admin/registration-deadline` | View or update an event's registration deadline | organizer-operations, admin-access |
 | GET | `/admin/registrations`, `/admin/registrations.csv` | Registration list and attendee-level CSV export (`?event=&status=`) | organizer-operations |
 | GET | `/admin/payments` | Pending payments | organizer-operations |
 | POST | `/admin/payments/:registrationId/confirm` | Confirm payment and issue pass | organizer-operations |
