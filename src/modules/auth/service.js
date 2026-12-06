@@ -43,14 +43,19 @@ export function createOrLinkGoogleHousehold(db, profile, now = new Date()) {
     if (existingAuth) {
       [auth] = await tx
         .update(householdAuth)
-        .set({ googleSub: profile.sub, emailVerifiedAt: existingAuth.emailVerifiedAt ?? now, updatedAt: now })
+        .set({
+          googleSub: profile.sub,
+          googlePictureUrl: profile.pictureUrl ?? null,
+          emailVerifiedAt: existingAuth.emailVerifiedAt ?? now,
+          updatedAt: now,
+        })
         .where(eq(householdAuth.householdId, household.id))
         .returning();
       await writeHistory(tx, 'household_auth', household.id, 'update', auth, 'google');
     } else {
       [auth] = await tx
         .insert(householdAuth)
-        .values({ householdId: household.id, googleSub: profile.sub, emailVerifiedAt: now })
+        .values({ householdId: household.id, googleSub: profile.sub, googlePictureUrl: profile.pictureUrl ?? null, emailVerifiedAt: now })
         .returning();
       await writeHistory(tx, 'household_auth', household.id, 'create', auth, 'google');
     }

@@ -88,6 +88,17 @@ The system SHALL provide login and logout for household accounts and MUST NOT ex
 - **WHEN** a member selects "Log out"
 - **THEN** the session ends and the system displays "You are signed out."
 
+### Requirement: Google profile pictures are validated before display
+When a verified Google ID token includes a profile picture, the system SHALL persist the HTTPS URL only when its host is `googleusercontent.com` or a subdomain of it. The shared account menu MAY display that picture, and MUST use the person icon when no validated picture is available.
+
+#### Scenario: Google account has a profile picture
+- **WHEN** a verified Google ID token includes a picture hosted on `googleusercontent.com`
+- **THEN** the URL is stored with the household authentication record and can be displayed in the account trigger
+
+#### Scenario: Google account has no safe profile picture
+- **WHEN** a verified Google ID token has no picture or its picture is not hosted on `googleusercontent.com`
+- **THEN** the account remains signed in, no untrusted picture URL is stored or displayed, and the account trigger uses the person icon
+
 ### Requirement: Household profile access
 The system SHALL allow an authenticated household to view and update its primary contact details without exposing those details to other households.
 

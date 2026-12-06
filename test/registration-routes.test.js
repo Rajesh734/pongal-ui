@@ -321,6 +321,10 @@ describe('registration routes', () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain('Pongal 2027');
     expect(page.body).toContain('Payment: Confirmed');
+    expect(page.body).toContain('<h2 class="registration-history__title">Pongal 2027</h2>');
+    expect(page.body).toContain('<dl class="registration-history__facts">');
+    expect(page.body).toContain('class="registration-history__summary"');
+    expect(page.body).toContain('<h3 class="registration-history__section-title">Attendees</h3>');
     expect(page.body).toContain('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.');
     expect(page.body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
     expect(page.body).toContain('43 High St, Somersworth, NH 03878');

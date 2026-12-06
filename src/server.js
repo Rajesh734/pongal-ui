@@ -54,6 +54,7 @@ export async function buildApp(config, { database, logStream, logLevel, now, fet
         scriptSrc: ["'self'", 'https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/client', IMPORT_MAP_CSP_HASH],
         frameSrc: ['https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/'],
         connectSrc: ["'self'", 'https://accounts.google.com/gsi/'],
+        imgSrc: ["'self'", 'data:', 'https://googleusercontent.com', 'https://*.googleusercontent.com'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
         frameAncestors: ["'none'"],
       },
@@ -122,7 +123,12 @@ export async function buildApp(config, { database, logStream, logLevel, now, fet
       adminPath: request.url.startsWith('/admin') ? request.url.split('?')[0].replace(/\/$/, '') || '/admin' : null,
       canCheckIn: Boolean(permission),
       ageGroupLabels: AGE_GROUP_LABELS,
-      siteAccount: request.siteAccount?.household ?? null,
+      siteAccount: request.siteAccount
+        ? {
+          name: request.siteAccount.household.name,
+          googlePictureUrl: request.siteAccount.auth.googlePictureUrl,
+        }
+        : null,
       navCsrfToken,
     };
   });

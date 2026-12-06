@@ -1,5 +1,5 @@
 <% layout('../../survey/views/layout', { title: it.title }) %>
-    <section class="card">
+    <section class="card account-registrations">
       <h1><%= it.title %></h1>
 <% if (it.rows.length) { %>
       <p class="notice registration-readonly" role="note"><%= it.t('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.') %></p>
@@ -10,17 +10,22 @@
 <% } else { %>
 <% it.rows.forEach((row) => { %>
       <article class="registration-history">
-        <h2><%= row.event.name %></h2>
+        <h2 class="registration-history__title"><%= row.event.name %></h2>
       <% if (row.venue) { %>
-        <p><%= it.t('Venue') %>: <strong><%= row.venue.name %></strong></p>
-        <p><%= it.t('Street address') %>: <%= row.venue.address %></p>
-        <p><%= it.t('Landmark') %>: <%= row.venue.landmark %></p>
-        <p><a href="<%= row.googleMapsUrl %>"><%= it.t('Open in Google Maps') %></a></p>
+        <dl class="registration-history__facts">
+          <div><dt><%= it.t('Venue') %></dt><dd><strong><%= row.venue.name %></strong></dd></div>
+          <div><dt><%= it.t('Street address') %></dt><dd><%= row.venue.address %></dd></div>
+          <div><dt><%= it.t('Landmark') %></dt><dd><%= row.venue.landmark %></dd></div>
+        </dl>
+        <p class="registration-history__map"><a class="button" href="<%= row.googleMapsUrl %>"><%= it.t('Open in Google Maps') %></a></p>
       <% } %>
-        <p><%= it.t('Status: {status}', { status: row.registration.status === 'confirmed' ? it.t('Confirmed') : it.t('Payment pending') }) %></p>
-        <p><%= it.t('Payment: {status}', { status: row.payment.status === 'confirmed' ? it.t('Confirmed') : it.t('Pending') }) %></p>
-        <p><%= it.t('Total: {amount}', { amount: '$' + (row.registration.totalCents / 100).toFixed(2) }) %></p>
-        <ul>
+        <div class="registration-history__summary">
+          <p class="registration-history__status"><%= it.t('Status: {status}', { status: row.registration.status === 'confirmed' ? it.t('Confirmed') : it.t('Payment pending') }) %></p>
+          <p><%= it.t('Payment: {status}', { status: row.payment.status === 'confirmed' ? it.t('Confirmed') : it.t('Pending') }) %></p>
+          <p class="registration-history__total"><%= it.t('Total: {amount}', { amount: '$' + (row.registration.totalCents / 100).toFixed(2) }) %></p>
+        </div>
+        <h3 class="registration-history__section-title"><%= it.t('Attendees') %></h3>
+        <ul class="registration-history__attendees">
 <% row.attendees.forEach((attendee) => { %>
           <li><%= attendee.name %> - <%= attendee.ageBand === '11_plus' ? it.t('Age 11+') : attendee.ageBand === '5_to_10' ? it.t('Age 5-10') : it.t('Under 5') %></li>
 <% }) %>

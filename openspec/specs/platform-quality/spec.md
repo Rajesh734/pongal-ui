@@ -7,7 +7,7 @@ Defines the cross-cutting qualities every page and the deployment must meet: sec
 ## Requirements
 
 ### Requirement: Security headers
-Every response SHALL carry a Content-Security-Policy that allows scripts only from the site itself, Cloudflare Turnstile and Google sign-in; forbids framing (`frame-ancestors 'none'`); and sends `Referrer-Policy: no-referrer`.
+Every response SHALL carry a Content-Security-Policy that allows scripts only from the site itself, Cloudflare Turnstile and Google sign-in; allows Google-hosted profile images only from `googleusercontent.com`; forbids framing (`frame-ancestors 'none'`); and sends `Referrer-Policy: no-referrer`.
 
 #### Scenario: Framing is blocked
 - **WHEN** another site embeds a page in a frame
@@ -39,7 +39,7 @@ Pages SHALL be usable on a 360px wide phone over a mobile connection: no front-e
 
 #### Scenario: Plain page weight
 - **WHEN** the home page is measured
-- **THEN** it loads without any request to a site other than itself, Turnstile or Google
+- **THEN** it loads without any request to a site other than itself, Turnstile or Google, except that a signed-in household may load its Google-hosted profile image from `googleusercontent.com`
 
 ### Requirement: Backups and restore
 Production data SHALL be backed up daily by the PostgreSQL 18 stack's backup service (`prodrigestivill/postgres-backup-local:18`, dumps under `/volume1/docker/kalanjiyam/backups`), retaining 30 daily, 8 weekly and 12 monthly dumps, and the folder MUST be included in the NAS's client-side-encrypted Hyper Backup task. Operators MUST be able to restore a dump into a temporary database to verify it. The built-in nightly archive (14 days) applies only to the embedded development database (`DB_DRIVER=pglite`).

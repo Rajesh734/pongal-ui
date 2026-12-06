@@ -60,7 +60,28 @@ describe('Google credential verification', () => {
   it('Valid verified Google credential', async () => {
     const keys = await googleKeys();
     const result = await verifyGoogleCredential(await googleToken(keys.privateKey), CLIENT_ID, { jwks: keys.jwks });
-    expect(result).toEqual({ sub: 'google-sub-123', email: 'priya@example.com', name: 'Priya' });
+    expect(result).toEqual({ sub: 'google-sub-123', email: 'priya@example.com', name: 'Priya', pictureUrl: null });
+  });
+
+  it('Accepts a Google-hosted HTTPS profile picture', async () => {
+    const keys = await googleKeys();
+    const pictureUrl = 'https://lh3.googleusercontent.com/a/test-avatar';
+    const result = await verifyGoogleCredential(
+      await googleToken(keys.privateKey, { picture: pictureUrl }),
+      CLIENT_ID,
+      { jwks: keys.jwks },
+    );
+    expect(result.pictureUrl).toBe(pictureUrl);
+  });
+
+  it('Ignores an untrusted profile picture host', async () => {
+    const keys = await googleKeys();
+    const result = await verifyGoogleCredential(
+      await googleToken(keys.privateKey, { picture: 'https://googleusercontent.com.attacker.example/avatar' }),
+      CLIENT_ID,
+      { jwks: keys.jwks },
+    );
+    expect(result.pictureUrl).toBeNull();
   });
 
   it('Rejects an unverified email', async () => {
@@ -109,10 +130,12 @@ describe('household identity services', () => {
       email: ' Priya@Example.COM ',
       name: 'Priya',
       sub: 'google-sub-1',
+      pictureUrl: 'https://lh3.googleusercontent.com/a/test-avatar',
     });
 
     expect(household.email).toBe('priya@example.com');
     expect(auth.googleSub).toBe('google-sub-1');
+    expect(auth.googlePictureUrl).toBe('https://lh3.googleusercontent.com/a/test-avatar');
     expect(auth.emailVerifiedAt).toBeInstanceOf(Date);
   });
 

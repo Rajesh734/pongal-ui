@@ -4,7 +4,7 @@ Complements `route-map.md` (routes) and `architecture.md` (palette, header, asse
 
 ## Page shell (every page)
 1. `<html lang>` = active locale; viewport meta; favicon `/public/img/favicon.svg`; stylesheet `/public/css/site.css`.
-2. Header (`partials/site-header.eta`): hamburger menu (`<details>`), brand block (logo, site name, location, logo again decorative), account menu (`<details>`, person icon). A desktop nav row repeats the menu links.
+2. Header (`partials/site-header.eta`): hamburger menu (`<details>`), brand block (logo, site name, location, logo again decorative), account menu (`<details>`, person icon when signed out or without a Google picture; signed-in households see their name and validated Google picture when available). A desktop nav row repeats the menu links.
    - Public links: Home `/`, About `/about`, Register `/register`.
    - Admin links (when under `/admin`): Dashboard, Registrations, Payments, Volunteers, Check-in Access, Scan Passes `/check-in`, Public site.
    - Account menu signed out: Sign in, Sign up. Signed in: household name, Profile, My Registrations, Scan Passes (only if `canCheckIn`), Log out (POST with CSRF).

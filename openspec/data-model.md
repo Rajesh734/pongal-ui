@@ -34,7 +34,7 @@ erDiagram
 | Table | Key | Notable columns and constraints |
 |---|---|---|
 | `households` | `id` uuid | `email` citext unique; `name`; `mobile_e164`; `whatsapp_e164` requires `whatsapp_consent_at` (both set or both null); `deleted_at`, `anonymized_at` |
-| `household_auth` | `household_id` (FK) | `password_hash` and/or `google_sub` (unique); at least one required; `email_verified_at` |
+| `household_auth` | `household_id` (FK) | `password_hash` and/or `google_sub` (unique); at least one required; optional validated `google_picture_url`; `email_verified_at` |
 | `household_sessions` | `id` | `token_hash` unique (only the hash is stored); `expires_at > created_at`; `revoked_at` |
 | `email_verification_tokens` | `id` | `token_hash` unique; `expires_at`; `consumed_at` |
 | `events` | `id` | `slug` unique `[a-z0-9-]+`; `timezone`; `survey_opens_at < survey_closes_at`; `config_snapshot` jsonb + `config_hash` (from `config/events/*.yaml`) |

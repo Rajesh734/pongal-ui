@@ -7,7 +7,7 @@
   const mobileNavLabel = it.adminPath ? t('Organizer mobile navigation') : t('Main mobile navigation');
 %>
   <header class="site-header">
-    <div class="site-header__inner">
+    <div class="site-header__inner<% if (it.siteAccount) { %> site-header__inner--signed-in<% } %>">
       <details class="mobile-menu">
         <summary aria-label="<%= t('Open navigation menu') %>">
           <span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -31,7 +31,16 @@
   <% } %>
       </div>
       <details class="account-menu">
-        <summary aria-label="<%= t('Account menu') %>"><svg class="account-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21c0-4.6 4-7.5 9-7.5s9 2.9 9 7.5z"/></svg></summary>
+        <summary class="account-menu__trigger<% if (it.siteAccount) { %> account-menu__trigger--signed-in<% } %>" aria-label="<%= t('Account menu') %>"<% if (it.siteAccount) { %> aria-describedby="account-menu-name"<% } %>>
+<% if (it.siteAccount?.googlePictureUrl) { %>
+          <img class="account-avatar" src="<%= it.siteAccount.googlePictureUrl %>" alt="" width="28" height="28" referrerpolicy="no-referrer">
+<% } else { %>
+          <svg class="account-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21c0-4.6 4-7.5 9-7.5s9 2.9 9 7.5z"/></svg>
+<% } %>
+<% if (it.siteAccount) { %>
+          <span class="account-menu__summary-name" id="account-menu-name" title="<%= it.siteAccount.name %>"><%= it.siteAccount.name %></span>
+<% } %>
+        </summary>
         <div class="account-menu__panel">
 <% if (it.siteAccount) { %>
           <p class="account-menu__name"><%= it.siteAccount.name %></p>

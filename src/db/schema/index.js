@@ -51,6 +51,7 @@ export const householdAuth = pgTable(
       .references(() => households.id),
     passwordHash: text('password_hash'),
     googleSub: text('google_sub').unique(),
+    googlePictureUrl: text('google_picture_url'),
     emailVerifiedAt: tstz('email_verified_at'),
     createdAt: tstz('created_at').notNull().defaultNow(),
     updatedAt: tstz('updated_at').notNull().defaultNow(),

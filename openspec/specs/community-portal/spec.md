@@ -33,7 +33,7 @@ The public navigation SHALL include Home, Register, and About. On admin pages, t
 - **THEN** the menu closes without a second click on its icon
 
 ### Requirement: Account menu offers household actions
-Account actions SHALL appear in a dropdown opened from a user icon at the top right: Sign in and Sign up for signed-out visitors, and Profile, My Registrations, and Log out for signed-in households. Households with active check-in permission SHALL also see Scan Passes.
+Account actions SHALL appear in a dropdown opened from a user icon at the top right: Sign in and Sign up for signed-out visitors, and Profile, My Registrations, and Log out for signed-in households. The signed-in account trigger SHALL show the household name next to or below the icon and SHALL show the verified Google profile picture when available. Households with active check-in permission SHALL also see Scan Passes.
 
 #### Scenario: Signed-out visitor opens the account menu
 - **WHEN** a signed-out visitor opens the user icon menu
@@ -41,7 +41,7 @@ Account actions SHALL appear in a dropdown opened from a user icon at the top ri
 
 #### Scenario: Signed-in household sees navigation
 - **WHEN** a household is signed in
-- **THEN** the user icon menu offers Profile, My Registrations, and a protected Log out action
+- **THEN** the account trigger shows the household name and any verified Google profile picture, and the menu offers Profile, My Registrations, and a protected Log out action
 
 #### Scenario: Check-in volunteer sees the scanner link
 - **GIVEN** a signed-in household has active check-in permission
