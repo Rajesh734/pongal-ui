@@ -12,6 +12,7 @@
       <p class="notice" role="alert"><%= it.message %></p>
 <% } %>
       <p><%= t('Register your household for {event}. Payment is completed separately by Zelle.', { event: it.event.name }) %></p>
+      <p class="form-required-note"><%= t('Required fields are marked with an asterisk (*).') %></p>
 <% if (it.registrationClosed) { %>
       <div class="registration-deadline registration-deadline--closed" role="status">
         <span class="registration-deadline__label"><%= t('Registration closed on') %></span>
@@ -39,16 +40,16 @@
         <section class="form-section" aria-labelledby="contact-heading">
           <h2 id="contact-heading" class="form-section__title"><span class="step" aria-hidden="true">1</span> <%= t('Contact details') %></h2>
           <fieldset class="field">
-            <label for="contactEmail"><%= t('Email') %></label>
+            <label for="contactEmail"><%= t('Email') %> <span class="required-marker" aria-hidden="true">*</span></label>
             <input id="contactEmail" name="contactEmail" type="email" autocomplete="email" required maxlength="254" value="<%= it.values.contactEmail ?? '' %>">
             <% if (it.errors.contactEmail) { %><p class="field-error" role="alert"><%= it.errors.contactEmail %></p><% } %>
           </fieldset>
           <fieldset class="field">
-            <span class="form-label" aria-hidden="true"><%= t('Mobile number') %></span>
+            <span class="form-label" aria-hidden="true"><%= t('Mobile number') %> <span class="required-marker" aria-hidden="true">*</span></span>
             <div class="phone-row">
               <div class="form-control">
                 <label for="mobileCountryCode" class="visually-hidden"><%= t('Mobile country code') %></label>
-                <select id="mobileCountryCode" name="mobileCountryCode" data-short-label>
+                <select id="mobileCountryCode" name="mobileCountryCode" data-short-label required>
                   <% it.phoneCountries.forEach((country) => { %>
                   <option value="<%= country.code %>" <%= (it.values.mobileCountryCode ?? '+1') === country.code ? 'selected' : '' %>><%= country.label %></option>
                   <% }) %>
@@ -101,7 +102,7 @@
             <button class="link-button remove-attendee" type="button" data-remove-attendee <%= index === 0 ? 'disabled hidden' : '' %>><%= t('Remove') %></button>
             <div class="form-grid">
               <div class="form-control">
-                <label for="attendeeName<%= index %>"><%= index === 0 ? t('Full name') : t('Name') %></label>
+                <label for="attendeeName<%= index %>"><%= index === 0 ? t('Full name') : t('Name') %> <span class="required-marker" aria-hidden="true">*</span></label>
                 <input id="attendeeName<%= index %>" name="attendeeName" autocomplete="<%= index === 0 ? 'name' : 'off' %>" required minlength="<%= index === 0 ? 2 : 1 %>" maxlength="150" value="<%= attendee.name ?? '' %>">
                 <% if (index === 0 && it.errors.contactName) { %><p class="field-error" role="alert"><%= it.errors.contactName %></p><% } %>
               </div>
@@ -111,7 +112,7 @@
                 <input type="hidden" name="attendeeAgeBand" value="11_plus">
                 <p class="primary-age-band"><%= t('11+ (adult primary contact) - {price}', { price: price(it.prices.age_11_plus) }) %></p>
             <% } else { %>
-                <label for="attendeeAgeBand<%= index %>"><%= t('Age group on event date') %></label>
+                <label for="attendeeAgeBand<%= index %>"><%= t('Age group on event date') %> <span class="required-marker" aria-hidden="true">*</span></label>
                 <select id="attendeeAgeBand<%= index %>" name="attendeeAgeBand" class="input-compact" required>
                   <% ageOptions.forEach(([value, label, cents]) => { %>
                   <option value="<%= value %>" <%= attendee.ageBand === value ? 'selected' : '' %>><%= label %> - <%= price(cents) %></option>
@@ -140,11 +141,11 @@
             <button class="link-button remove-attendee" type="button" data-remove-attendee><%= t('Remove') %></button>
             <div class="form-grid">
               <div class="form-control">
-                <label for="attendeeName__INDEX__"><%= t('Name') %></label>
+                <label for="attendeeName__INDEX__"><%= t('Name') %> <span class="required-marker" aria-hidden="true">*</span></label>
                 <input id="attendeeName__INDEX__" name="attendeeName" required minlength="1" maxlength="150">
               </div>
               <div class="form-control">
-                <label for="attendeeAgeBand__INDEX__"><%= t('Age group on event date') %></label>
+                <label for="attendeeAgeBand__INDEX__"><%= t('Age group on event date') %> <span class="required-marker" aria-hidden="true">*</span></label>
                 <select id="attendeeAgeBand__INDEX__" name="attendeeAgeBand" class="input-compact" required>
                   <% ageOptions.forEach(([value, label, cents]) => { %>
                   <option value="<%= value %>" <%= value === '11_plus' ? 'selected' : '' %>><%= label %> - <%= price(cents) %></option>
@@ -175,6 +176,15 @@
             <li><strong><%= t('2-4 performers:') %></strong> <%= t('up to {n} min', { n: limits.group_2_to_4 }) %></li>
             <li><strong><%= t('5 or more:') %></strong> <%= t('up to {n} min', { n: limits.group_5_plus }) %></li>
           </ul>
+      <% if (it.culturalEditWindowOpen && it.culturalEditDeadlineLabel) { %>
+          <p class="notice cultural-edit-guidance" role="status"><%= t('You can update cultural details until {date}. Other registration details cannot be changed online.', { date: it.culturalEditDeadlineLabel }) %></p>
+      <% } else if (it.culturalEditWindowOpen) { %>
+          <p class="notice cultural-edit-guidance" role="status"><%= t('Cultural details can be updated online until the organizer disables edits.') %></p>
+      <% } else if (!it.culturalEditDisabled && it.culturalEditDeadlineLabel) { %>
+          <p class="notice cultural-edit-guidance" role="status"><%= t('The cultural update deadline has passed. Contact the organizers for changes.') %></p>
+      <% } else { %>
+          <p class="notice cultural-edit-guidance" role="status"><%= t('Cultural updates are currently closed. Contact the organizers if you need to change them.') %></p>
+      <% } %>
       <% if (it.errors.performances) { %>
           <p class="error" role="alert"><%= it.errors.performances %></p>
       <% } %>
@@ -185,22 +195,22 @@
               <button class="link-button remove-performance" type="button" data-remove-performance><%= t('Remove') %></button>
               <div class="form-grid">
                 <div class="form-control">
-                  <label for="performanceTitle<%= index %>"><%= t('Performance name or type') %></label>
-                  <input id="performanceTitle<%= index %>" name="performanceTitle" maxlength="150" placeholder="<%= t('e.g. Bharatanatyam, song, skit') %>" value="<%= performance.title ?? '' %>">
+                  <label for="performanceTitle<%= index %>"><%= t('Performance name or type') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                  <input id="performanceTitle<%= index %>" name="performanceTitle" required maxlength="150" placeholder="<%= t('e.g. Bharatanatyam, song, skit') %>" value="<%= performance.title ?? '' %>">
                 </div>
                 <div class="form-control">
-                  <label for="performanceParticipants<%= index %>"><%= t('Performer or group name') %></label>
+                  <label for="performanceParticipants<%= index %>"><%= t('Performer or group name (optional)') %></label>
                   <input id="performanceParticipants<%= index %>" name="performanceParticipants" maxlength="150" placeholder="<%= t('e.g. Priya and friends') %>" value="<%= performance.participantNames ?? '' %>">
                 </div>
               </div>
               <div class="form-grid form-grid--pair">
                 <div class="form-control">
-                  <label for="performanceParticipantCount<%= index %>"><%= t('Performers') %></label>
-                  <input id="performanceParticipantCount<%= index %>" name="performanceParticipantCount" class="input-tiny" type="number" min="1" max="100" step="1" inputmode="numeric" value="<%= performance.participantCount ?? '' %>">
+                  <label for="performanceParticipantCount<%= index %>"><%= t('Performers') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                  <input id="performanceParticipantCount<%= index %>" name="performanceParticipantCount" class="input-tiny" type="number" min="1" max="100" step="1" inputmode="numeric" required value="<%= performance.participantCount ?? '' %>">
                 </div>
                 <div class="form-control">
-                  <label for="performanceDuration<%= index %>"><%= t('Minutes') %></label>
-                  <input id="performanceDuration<%= index %>" name="performanceDuration" class="input-tiny" type="number" min="1" max="<%= limits.group_5_plus %>" step="1" inputmode="numeric" value="<%= performance.durationMinutes ?? '' %>">
+                  <label for="performanceDuration<%= index %>"><%= t('Minutes') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                  <input id="performanceDuration<%= index %>" name="performanceDuration" class="input-tiny" type="number" min="1" max="<%= limits.group_5_plus %>" step="1" inputmode="numeric" required value="<%= performance.durationMinutes ?? '' %>">
                   <p class="hint" data-duration-hint></p>
                 </div>
               </div>
@@ -217,22 +227,22 @@
               <button class="link-button remove-performance" type="button" data-remove-performance><%= t('Remove') %></button>
               <div class="form-grid">
                 <div class="form-control">
-                  <label for="performanceTitle__INDEX__"><%= t('Performance name or type') %></label>
-                  <input id="performanceTitle__INDEX__" name="performanceTitle" maxlength="150" placeholder="<%= t('e.g. Bharatanatyam, song, skit') %>">
+                  <label for="performanceTitle__INDEX__"><%= t('Performance name or type') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                  <input id="performanceTitle__INDEX__" name="performanceTitle" required maxlength="150" placeholder="<%= t('e.g. Bharatanatyam, song, skit') %>">
                 </div>
                 <div class="form-control">
-                  <label for="performanceParticipants__INDEX__"><%= t('Performer or group name') %></label>
+                  <label for="performanceParticipants__INDEX__"><%= t('Performer or group name (optional)') %></label>
                   <input id="performanceParticipants__INDEX__" name="performanceParticipants" maxlength="150" placeholder="<%= t('e.g. Priya and friends') %>">
                 </div>
               </div>
               <div class="form-grid form-grid--pair">
                 <div class="form-control">
-                  <label for="performanceParticipantCount__INDEX__"><%= t('Performers') %></label>
-                  <input id="performanceParticipantCount__INDEX__" name="performanceParticipantCount" class="input-tiny" type="number" min="1" max="100" step="1" inputmode="numeric">
+                  <label for="performanceParticipantCount__INDEX__"><%= t('Performers') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                  <input id="performanceParticipantCount__INDEX__" name="performanceParticipantCount" class="input-tiny" type="number" min="1" max="100" step="1" inputmode="numeric" required>
                 </div>
                 <div class="form-control">
-                  <label for="performanceDuration__INDEX__"><%= t('Minutes') %></label>
-                  <input id="performanceDuration__INDEX__" name="performanceDuration" class="input-tiny" type="number" min="1" max="<%= limits.group_5_plus %>" step="1" inputmode="numeric">
+                  <label for="performanceDuration__INDEX__"><%= t('Minutes') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                  <input id="performanceDuration__INDEX__" name="performanceDuration" class="input-tiny" type="number" min="1" max="<%= limits.group_5_plus %>" step="1" inputmode="numeric" required>
                   <p class="hint" data-duration-hint></p>
                 </div>
               </div>

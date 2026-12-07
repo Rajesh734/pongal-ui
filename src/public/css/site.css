@@ -219,6 +219,8 @@ h2 { font-size: 1.125rem; margin: 1.25rem 0 0.5rem; color: var(--maroon); }
 .card__sep { color: var(--turmeric); }
 .card > h1 { margin-top: 0.25rem; }
 .notice { margin: 0 0 1rem; padding: 0.75rem 1rem; border: 2px solid #2e7d32; border-left-width: 6px; border-radius: 0.5rem; background: #e8f5e9; color: #1b5e20; font-weight: 600; }
+.required-marker { color: #b3261e; font-weight: 800; }
+.form-required-note { margin: 0.5rem 0 1rem; font-size: 0.9375rem; font-weight: 600; }
 .notice[role="alert"] { border-color: #b00020; background: #fdecea; color: #7f1010; }
 .notice[role="alert"]::before { content: "\26A0\FE0E  "; }
 .message-card .notice { font-size: 1.125rem; }

@@ -71,6 +71,8 @@ export const events = pgTable(
     surveyOpensAt: tstz('survey_opens_at').notNull(),
     surveyClosesAt: tstz('survey_closes_at').notNull(),
     registrationDeadlineDate: date('registration_deadline_date'),
+    culturalEditDeadlineDate: date('cultural_edit_deadline_date'),
+    culturalEditsDisabled: boolean('cultural_edits_disabled').notNull().default(false),
     configSnapshot: jsonb('config_snapshot').notNull(),
     configHash: text('config_hash').notNull(),
     createdAt: tstz('created_at').notNull().defaultNow(),
@@ -246,20 +248,27 @@ export const registrationPerformances = pgTable(
       .notNull()
       .references(() => registrations.id),
     title: text('title').notNull(),
-    participantNames: text('participant_names').notNull(),
+    participantNames: text('participant_names'),
     participantCount: integer('participant_count').notNull(),
     durationMinutes: integer('duration_minutes').notNull(),
-    compereIntroduction: text('compere_introduction').notNull(),
+    compereIntroduction: text('compere_introduction'),
     createdAt: tstz('created_at').notNull().defaultNow(),
   },
   (t) => [
     check('registration_performances_title_check', sql`char_length(trim(${t.title})) between 1 and 150`),
+    check(
+      'registration_performances_participant_names_check',
+      sql`${t.participantNames} is null or char_length(trim(${t.participantNames})) between 1 and 150`,
+    ),
     check('registration_performances_participants_check', sql`${t.participantCount} >= 1`),
     check(
       'registration_performances_duration_check',
       sql`(${t.participantCount} = 1 and ${t.durationMinutes} between 1 and 4) or (${t.participantCount} between 2 and 4 and ${t.durationMinutes} between 1 and 5) or (${t.participantCount} >= 5 and ${t.durationMinutes} between 1 and 7)`,
     ),
-    check('registration_performances_intro_check', sql`char_length(trim(${t.compereIntroduction})) between 1 and 500`),
+    check(
+      'registration_performances_intro_check',
+      sql`${t.compereIntroduction} is null or char_length(trim(${t.compereIntroduction})) between 1 and 500`,
+    ),
     index('registration_performances_registration_idx').on(t.registrationId),
   ],
 );

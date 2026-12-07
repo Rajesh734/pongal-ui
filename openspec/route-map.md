@@ -39,6 +39,9 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 |---|---|---|---|
 | GET | `/admin` | Dashboard | organizer-operations |
 | GET, POST | `/admin/registration-deadline` | View or update an event's registration deadline | organizer-operations, admin-access |
+| GET | `/admin/cultural-program` | View cultural entries and edit the event's cultural-edit deadline | organizer-operations, admin-access |
+| POST | `/admin/cultural-program/deadline` | Set or clear an event's cultural-edit deadline and enable or disable household cultural edits | organizer-operations, admin-access, csrf |
+| POST | `/admin/cultural-program/:performanceId` | Update a registered cultural entry | organizer-operations, admin-access, csrf |
 | GET | `/admin/registrations`, `/admin/registrations.csv` | Registration list and attendee-level CSV export (`?event=&status=`) | organizer-operations |
 | GET | `/admin/payments` | Pending payments | organizer-operations |
 | POST | `/admin/payments/:registrationId/confirm` | Confirm payment and issue pass | organizer-operations |

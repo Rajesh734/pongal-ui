@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { loadEventConfigs } from '../src/core/event-config.js';
 import { seedEvents } from '../src/db/seed-events.js';
 import {
+  changeHistory,
   checkInPermissions,
   events,
   households,
@@ -42,6 +43,15 @@ it('accepts registrations through the deadline and closes at midnight on the fol
   const form = await app.inject('/register');
   expect(form.statusCode).toBe(200);
   expect(form.body).toContain('<form id="registration-form"');
+  expect(form.body).toContain('Required fields are marked with an asterisk (*)');
+  expect(form.body).toContain('class="required-marker" aria-hidden="true">*</span>');
+  expect(form.body).toContain('<label for="contactEmail">Email <span class="required-marker" aria-hidden="true">*</span></label>');
+  expect(form.body).toContain('<span class="form-label" aria-hidden="true">Mobile number <span class="required-marker" aria-hidden="true">*</span></span>');
+  expect(form.body).toContain('<label for="attendeeName0">Full name <span class="required-marker" aria-hidden="true">*</span></label>');
+  expect(form.body).toContain('<label for="attendeeAgeBand__INDEX__">Age group on event date <span class="required-marker" aria-hidden="true">*</span></label>');
+  expect(form.body).toMatch(/id="performanceTitle__INDEX__" name="performanceTitle" required/);
+  expect(form.body).toMatch(/id="performanceParticipantCount__INDEX__"[^>]+required/);
+  expect(form.body).toMatch(/id="performanceDuration__INDEX__"[^>]+required/);
   expect(form.body).toContain('class="registration-deadline__label">Registration closes on</span>');
   expect(form.body).toContain('class="registration-deadline__date">December 27, 2026</strong>');
 
@@ -154,6 +164,352 @@ describe('registration routes', () => {
     expect(en.body).toContain('ஒரு பாரம்பரிய நடனம் - a traditional dance.');
   });
 
+  it('marks cultural details optional and explains the edit window state', async () => {
+    let currentTime = new Date('2026-12-15T17:00:00.000Z');
+    await setup({ now: () => currentTime });
+    const [event] = await database.db.select().from(events);
+    const unset = await app.inject('/register');
+    expect(unset.body).toContain('Performer or group name (optional)');
+    expect(unset.body).toContain('Short introduction for the compere</label>');
+    expect(unset.body).not.toContain('Short introduction for the compere (optional)');
+    expect(unset.body).toContain('Cultural details can be updated online until the organizer disables edits.');
+
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2027-01-10' }).where(eq(events.id, event.id));
+    const open = await app.inject('/register');
+    expect(open.body).toContain('You can update cultural details until January 10, 2027. Other registration details cannot be changed online.');
+
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2026-12-10' }).where(eq(events.id, event.id));
+    const expired = await app.inject('/register');
+    expect(expired.body).toContain('The cultural update deadline has passed. Contact the organizers for changes.');
+
+    const submitted = await app.inject({
+      method: 'POST',
+      url: '/register',
+      ...csrfForm(unset, registrationPayload({
+        performances: [{ title: 'Family Dance', participantNames: '', participantCount: 2, durationMinutes: 5, compereIntroduction: '' }],
+      })),
+    });
+    expect(submitted.statusCode).toBe(303);
+    const [savedPerformance] = await database.db.select().from(registrationPerformances);
+    expect(savedPerformance.participantNames).toBeNull();
+    expect(savedPerformance.compereIntroduction).toBeNull();
+  });
+
+  it('allows guest cultural-only updates through a valid token and records history', async () => {
+    let currentTime = new Date('2026-12-15T17:00:00.000Z');
+    await setup({ now: () => currentTime });
+    const [event] = await database.db.select().from(events);
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2027-01-10' }).where(eq(events.id, event.id));
+    const form = await app.inject('/register');
+    const submitted = await app.inject({
+      method: 'POST',
+      url: '/register',
+      ...csrfForm(form, registrationPayload({
+        performances: [{
+          title: 'Family Dance',
+          participantNames: 'Priya and Arun',
+          participantCount: 2,
+          durationMinutes: 5,
+          compereIntroduction: 'A traditional dance.',
+        }],
+      })),
+    });
+    expect(submitted.statusCode).toBe(303);
+    const token = submitted.headers.location.match(/^\/register\/access\/([A-Za-z0-9_-]{43})\?/)?.[1];
+    const [registration] = await database.db.select().from(registrations);
+    const [originalPerformance] = await database.db.select().from(registrationPerformances);
+    const [originalPayment] = await database.db.select().from(registrationPayments);
+    const originalAttendees = await database.db.select().from(registrationAttendees);
+    const editPage = await app.inject(`/register/access/${token}/culturals`);
+    expect(editPage.statusCode).toBe(200);
+    expect(editPage.body).toContain('You can update cultural details until January 10, 2027.');
+    expect(editPage.body).toContain('name="performanceId"');
+    expect(editPage.body).toContain('value="Priya and Arun"');
+
+    const updatePayload = {
+      performanceId: [originalPerformance.id],
+      performanceTitle: ['Family Dance Updated'],
+      performanceParticipants: ['Priya, Arun, and Nila'],
+      performanceParticipantCount: ['3'],
+      performanceDuration: ['5'],
+      performanceIntroduction: ['An updated introduction.'],
+    };
+    const updated = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      ...csrfForm(editPage, updatePayload),
+    });
+    expect(updated.statusCode).toBe(303);
+    expect(updated.headers.location).toBe(`/register/access/${token}?cultural=updated`);
+    const successPage = await app.inject(updated.headers.location);
+    expect(successPage.body).toContain('Cultural details updated. Other registration details remain unchanged.');
+    let [savedPerformance] = await database.db.select().from(registrationPerformances);
+    expect(savedPerformance).toMatchObject({
+      id: originalPerformance.id,
+      registrationId: registration.id,
+      title: 'Family Dance Updated',
+      participantNames: 'Priya, Arun, and Nila',
+      participantCount: 3,
+      durationMinutes: 5,
+      compereIntroduction: 'An updated introduction.',
+    });
+
+    const attemptedRemoval = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      ...csrfForm(editPage, { ...updatePayload, performanceId: [] }),
+    });
+    expect(attemptedRemoval.statusCode).toBe(409);
+    expect(attemptedRemoval.body).toContain('Submitted cultural entries changed. Reload the page and try again.');
+    expect((await database.db.select().from(registrationPerformances))[0].title).toBe('Family Dance Updated');
+
+    await database.db.update(registrations).set({ status: 'confirmed' }).where(eq(registrations.id, registration.id));
+    const confirmedEditPage = await app.inject(`/register/access/${token}/culturals`);
+    const confirmedUpdate = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      ...csrfForm(confirmedEditPage, {
+        ...updatePayload,
+        performanceTitle: ['Confirmed registration update'],
+      }),
+    });
+    expect(confirmedUpdate.statusCode).toBe(303);
+
+    const afterConfirmedUpdate = await database.db.select().from(registrationPerformances);
+    const history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, registration.id));
+    const [unchangedRegistration] = await database.db.select().from(registrations).where(eq(registrations.id, registration.id));
+    const unchangedAttendees = await database.db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id));
+    const [unchangedPayment] = await database.db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id));
+    expect(afterConfirmedUpdate).toHaveLength(1);
+    expect(afterConfirmedUpdate[0].title).toBe('Confirmed registration update');
+    expect(history.filter((entry) => entry.action === 'update')).toHaveLength(2);
+    expect(history.at(-1).snapshot.performances).toMatchObject([{ title: 'Confirmed registration update' }]);
+    expect(unchangedRegistration.contactName).toBe(registration.contactName);
+    expect(unchangedRegistration.totalCents).toBe(registration.totalCents);
+    expect(unchangedAttendees).toEqual(originalAttendees);
+    expect(unchangedPayment).toEqual(originalPayment);
+
+    await database.db.update(registrations).set({ status: 'cancelled' }).where(eq(registrations.id, registration.id));
+    const cancelledEdit = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      ...csrfForm(confirmedEditPage, {
+        ...updatePayload,
+        performanceTitle: ['Must not be saved'],
+      }),
+    });
+    expect(cancelledEdit.statusCode).toBe(404);
+    expect((await database.db.select().from(registrationPerformances))[0].title).toBe('Confirmed registration update');
+
+    const expiresAt = new Date(currentTime.getTime() + 1000);
+    await database.db.update(registrationAccessTokens)
+      .set({ expiresAt })
+      .where(eq(registrationAccessTokens.registrationId, registration.id));
+    currentTime = new Date(expiresAt.getTime() + 1);
+    const expiredLink = await app.inject(`/register/access/${token}/culturals`);
+    expect(expiredLink.statusCode).toBe(404);
+  });
+
+  it('keeps guest cultural edits open through the event-local deadline and rejects writes at the cutoff', async () => {
+    let currentTime = new Date('2026-12-15T17:00:00.000Z');
+    await setup({ now: () => currentTime });
+    const form = await app.inject('/register');
+    const submitted = await app.inject({
+      method: 'POST',
+      url: '/register',
+      ...csrfForm(form, registrationPayload()),
+    });
+    const token = submitted.headers.location.match(/^\/register\/access\/([A-Za-z0-9_-]{43})\?/)?.[1];
+    const [registration] = await database.db.select().from(registrations);
+    const statusPage = await app.inject(`/register/access/${token}`);
+    const newPerformance = {
+      performanceId: [''],
+      performanceTitle: ['Family Dance'],
+      performanceParticipants: ['Priya and Arun'],
+      performanceParticipantCount: ['2'],
+      performanceDuration: ['5'],
+      performanceIntroduction: ['A traditional dance.'],
+    };
+
+    const unset = await app.inject(`/register/access/${token}/culturals`);
+    expect(unset.statusCode).toBe(200);
+    expect(unset.body).toContain('Cultural details can be updated online until the organizer disables edits.');
+    expect(unset.body).toContain(`action="/register/access/${token}/culturals"`);
+    const acceptedWhileUnset = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      ...csrfForm(statusPage, { ...newPerformance, performanceIntroduction: [''] }),
+    });
+    expect(acceptedWhileUnset.statusCode).toBe(303);
+    let performancesBeforeCutoff = await database.db.select().from(registrationPerformances);
+    expect(performancesBeforeCutoff).toHaveLength(1);
+    expect(performancesBeforeCutoff[0].compereIntroduction).toBeNull();
+
+    const [event] = await database.db.select().from(events);
+    await database.db.update(events).set({ culturalEditsDisabled: true }).where(eq(events.id, event.id));
+    const disabled = await app.inject(`/register/access/${token}/culturals`);
+    expect(disabled.body).toContain('Cultural updates are currently closed. Contact the organizers if you need to change them.');
+    expect(disabled.body).not.toContain(`action="/register/access/${token}/culturals"`);
+    const rejectedWhileDisabled = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      ...csrfForm(statusPage, {
+        ...newPerformance,
+        performanceId: [performancesBeforeCutoff[0].id],
+        performanceTitle: ['Must not be saved'],
+      }),
+    });
+    expect(rejectedWhileDisabled.statusCode).toBe(410);
+    expect(await database.db.select().from(registrationPerformances)).toEqual(performancesBeforeCutoff);
+
+    await database.db.update(events).set({ culturalEditsDisabled: false }).where(eq(events.id, event.id));
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2027-01-10' }).where(eq(events.id, event.id));
+    currentTime = new Date('2027-01-11T04:59:59.999Z');
+    const openThroughDate = await app.inject(`/register/access/${token}/culturals`);
+    expect(openThroughDate.statusCode).toBe(200);
+    expect(openThroughDate.body).toContain('You can update cultural details until January 10, 2027.');
+    expect(openThroughDate.body).toContain(`action="/register/access/${token}/culturals"`);
+    const acceptedThroughDate = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      ...csrfForm(openThroughDate, {
+        ...newPerformance,
+        performanceId: [performancesBeforeCutoff[0].id],
+      }),
+    });
+    expect(acceptedThroughDate.statusCode).toBe(303);
+    performancesBeforeCutoff = await database.db.select().from(registrationPerformances);
+    const historyBeforeCutoff = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, registration.id));
+    expect(performancesBeforeCutoff).toHaveLength(1);
+
+    currentTime = new Date('2027-01-11T05:00:00.000Z');
+    const atCutoff = await app.inject(`/register/access/${token}/culturals`);
+    expect(atCutoff.statusCode).toBe(200);
+    expect(atCutoff.body).toContain('The cultural update deadline has passed. Contact the organizers for changes.');
+    expect(atCutoff.body).not.toContain(`action="/register/access/${token}/culturals"`);
+    const rejectedAtCutoff = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      ...csrfForm(statusPage, {
+        ...newPerformance,
+        performanceId: [performancesBeforeCutoff[0].id],
+        performanceTitle: ['Must not be saved'],
+      }),
+    });
+    expect(rejectedAtCutoff.statusCode).toBe(410);
+    expect(rejectedAtCutoff.body).toContain('The cultural update deadline has passed. Contact the organizers for changes.');
+    expect(await database.db.select().from(registrationPerformances)).toEqual(performancesBeforeCutoff);
+    expect(await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, registration.id))).toEqual(historyBeforeCutoff);
+
+    const invalidToken = await app.inject('/register/access/not-a-valid-token/culturals');
+    expect(invalidToken.statusCode).toBe(404);
+    expect(invalidToken.body).toContain('This registration link is no longer valid.');
+  });
+
+  it('scopes signed-in cultural edits to the household and enforces the cutoff', async () => {
+    let currentTime = new Date('2026-12-15T17:00:00.000Z');
+    await setup({ now: () => currentTime });
+    const [event] = await database.db.select().from(events);
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2026-12-28' }).where(eq(events.id, event.id));
+    const form = await app.inject('/register');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/register',
+      ...csrfForm(form, registrationPayload({
+        performances: [{
+          title: 'Family Dance',
+          participantNames: 'Priya and Arun',
+          participantCount: 2,
+          durationMinutes: 5,
+          compereIntroduction: 'A traditional dance.',
+        }],
+      })),
+    });
+    expect(created.statusCode).toBe(303);
+    const [registration] = await database.db.select().from(registrations);
+    const [originalPerformance] = await database.db.select().from(registrationPerformances);
+    const originalAttendees = await database.db.select().from(registrationAttendees);
+    const [originalPayment] = await database.db.select().from(registrationPayments);
+    const { household } = await createOrLinkGoogleHousehold(database.db, {
+      email: 'priya@example.com',
+      name: 'Priya',
+      sub: 'google-sub-cultural-edit-owner',
+    });
+    const { token } = await createHouseholdSession(database.db, household.id, currentTime);
+    const accountCookie = `pongal_session=${token}`;
+    const editUrl = `/account/registrations/${registration.id}/culturals`;
+    const editPage = await app.inject({ url: editUrl, headers: { cookie: accountCookie } });
+    expect(editPage.statusCode, editPage.body).toBe(200);
+    expect(editPage.body).toContain(`action="${editUrl}"`);
+    expect(editPage.body).toContain('value="Family Dance"');
+
+    const otherHousehold = await createHousehold(database.db, { email: 'other@example.com', name: 'Other family' }, 'public');
+    const { household: otherAccount } = await createOrLinkGoogleHousehold(database.db, {
+      email: otherHousehold.email,
+      name: otherHousehold.name,
+      sub: 'google-sub-cultural-edit-other',
+    });
+    const { token: otherToken } = await createHouseholdSession(database.db, otherAccount.id);
+    const crossHousehold = await app.inject({
+      url: editUrl,
+      headers: { cookie: `pongal_session=${otherToken}` },
+    });
+    expect(crossHousehold.statusCode).toBe(404);
+    expect(crossHousehold.body).not.toContain('Family Dance');
+    const crossHouseholdPost = await app.inject({
+      method: 'POST',
+      url: editUrl,
+      ...csrfForm(editPage, {
+        performanceId: [originalPerformance.id],
+        performanceTitle: ['Must not be saved'],
+        performanceParticipants: ['Other household'],
+        performanceParticipantCount: ['2'],
+        performanceDuration: ['5'],
+        performanceIntroduction: ['Unauthorized update.'],
+      }, `pongal_session=${otherToken}`),
+    });
+    expect(crossHouseholdPost.statusCode).toBe(404);
+    expect((await database.db.select().from(registrationPerformances))[0].title).toBe('Family Dance');
+
+    const updatePayload = {
+      performanceId: [originalPerformance.id],
+      performanceTitle: ['Family Dance Updated'],
+      performanceParticipants: ['Priya, Arun, and Nila'],
+      performanceParticipantCount: ['3'],
+      performanceDuration: ['5'],
+      performanceIntroduction: ['An updated introduction.'],
+    };
+    const updated = await app.inject({
+      method: 'POST',
+      url: editUrl,
+      ...csrfForm(editPage, updatePayload, accountCookie),
+    });
+    expect(updated.statusCode).toBe(303);
+    expect(updated.headers.location).toBe('/account/registrations?cultural=updated');
+    const [updatedPerformance] = await database.db.select().from(registrationPerformances);
+    expect(updatedPerformance.title).toBe('Family Dance Updated');
+    const [unchangedRegistration] = await database.db.select().from(registrations).where(eq(registrations.id, registration.id));
+    const unchangedAttendees = await database.db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id));
+    const [unchangedPayment] = await database.db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id));
+    expect(unchangedRegistration.contactName).toBe(registration.contactName);
+    expect(unchangedRegistration.totalCents).toBe(registration.totalCents);
+    expect(unchangedAttendees).toEqual(originalAttendees);
+    expect(unchangedPayment).toEqual(originalPayment);
+
+    currentTime = new Date('2026-12-29T05:00:00.000Z');
+    const closedPage = await app.inject({ url: editUrl, headers: { cookie: accountCookie } });
+    expect(closedPage.statusCode).toBe(200);
+    expect(closedPage.body).toContain('The cultural update deadline has passed. Contact the organizers for changes.');
+    expect(closedPage.body).not.toContain(`action="${editUrl}"`);
+    const rejected = await app.inject({
+      method: 'POST',
+      url: editUrl,
+      ...csrfForm(editPage, { ...updatePayload, performanceTitle: ['Must not be saved'] }, accountCookie),
+    });
+    expect(rejected.statusCode).toBe(410);
+    expect((await database.db.select().from(registrationPerformances))[0].title).toBe('Family Dance Updated');
+  });
+
   it('shows a duplicate registration in the selected language', async () => {
     await setup();
     const submit = async () => {
@@ -249,6 +605,10 @@ describe('registration routes', () => {
     const status = await app.inject(response.headers.location);
     expect(status.statusCode).toBe(200);
     expect(status.body).toContain('Your registration is saved. Payment is pending.');
+    expect(status.body).toContain('Required fields are marked with an asterisk (*)');
+    expect(status.body).toContain('id="payerName" name="payerName" required');
+    expect(status.body).toContain('<label for="payerName">Name shown on the Zelle payment <span class="required-marker" aria-hidden="true">*</span></label>');
+    expect(status.body).toContain('<label for="zelleReference">Zelle confirmation or payment reference <span class="required-marker" aria-hidden="true">*</span></label>');
     expect(status.body).toContain('We sent your registration details to priya@example.com.');
     expect(status.body).toContain('please check your spam or junk folder.');
     expect(status.body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
@@ -306,7 +666,7 @@ describe('registration routes', () => {
 
     const editPage = await app.inject(`/register/edit/${accessToken}`);
     expect(editPage.statusCode).toBe(200);
-    expect(editPage.body).toContain('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.');
+    expect(editPage.body).toContain('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.');
     expect(editPage.body).not.toContain('Edit your Pongal registration');
     expect(editPage.body).not.toContain('action="/register/edit/');
     const update = await app.inject({
@@ -319,7 +679,7 @@ describe('registration routes', () => {
       })),
     });
     expect(update.statusCode).toBe(409);
-    expect(update.body).toContain('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.');
+    expect(update.body).toContain('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.');
     const [unchangedRegistration] = await database.db.select().from(registrations).where(eq(registrations.id, storedRegistration.id));
     const unchangedAttendees = await database.db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, storedRegistration.id));
     const unchangedPerformances = await database.db.select().from(registrationPerformances).where(eq(registrationPerformances.registrationId, storedRegistration.id));
@@ -407,7 +767,7 @@ describe('registration routes', () => {
     expect(page.body).toContain('<dl class="registration-history__facts">');
     expect(page.body).toContain('class="registration-history__summary"');
     expect(page.body).toContain('<h3 class="registration-history__section-title">Attendees</h3>');
-    expect(page.body).toContain('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.');
+    expect(page.body).toContain('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.');
     expect(page.body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
     expect(page.body).toContain('43 High St, Somersworth, NH 03878');
     const [, historyMapsHref] = page.body.match(/href="([^"]+)">Open in Google Maps<\/a>/) ?? [];
@@ -416,6 +776,58 @@ describe('registration routes', () => {
     expect(page.body).toContain('data:image/png;base64,');
     expect(page.body).not.toContain('Other attendee');
     expect(page.body).not.toContain(otherRegistration.registration.id);
+  });
+
+  it('shows cultural edit links and read-only guidance only while the window is open', async () => {
+    let currentTime = new Date('2026-12-15T17:00:00.000Z');
+    await setup({ now: () => currentTime });
+    const [event] = await database.db.select().from(events);
+    const schema = buildRegistrationSchema(event.configSnapshot.registration);
+    const data = validateRegistration(schema, registrationPayload({
+      performances: [{
+        title: 'Family Dance',
+        participantNames: '',
+        participantCount: 2,
+        durationMinutes: 5,
+        compereIntroduction: '',
+      }],
+    })).data;
+    const created = await createRegistration(database.db, { event, data, now: currentTime });
+    const token = created.accessToken;
+    const initiallyOpenStatus = await app.inject(`/register/access/${token}`);
+    expect(initiallyOpenStatus.body).toContain('Cultural details can be updated online until the organizer disables edits.');
+    expect(initiallyOpenStatus.body).toContain(`href="/register/access/${token}/culturals"`);
+
+    await database.db.update(events).set({ culturalEditsDisabled: true }).where(eq(events.id, event.id));
+    const closedStatus = await app.inject(`/register/access/${token}`);
+    expect(closedStatus.body).toContain('Cultural updates are currently closed. Contact the organizers if you need to change them.');
+    expect(closedStatus.body).not.toContain(`/register/access/${token}/culturals`);
+    expect(closedStatus.body).toContain('Not provided');
+
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2026-12-28', culturalEditsDisabled: false }).where(eq(events.id, event.id));
+    const openStatus = await app.inject(`/register/access/${token}`);
+    expect(openStatus.body).toContain('You can update cultural details until December 28, 2026.');
+    expect(openStatus.body).toContain(`href="/register/access/${token}/culturals"`);
+    expect(openStatus.body).toContain('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.');
+
+    const { household } = await createOrLinkGoogleHousehold(database.db, {
+      email: created.household.email,
+      name: created.household.name,
+      sub: 'google-sub-cultural-views',
+    });
+    const { token: sessionToken } = await createHouseholdSession(database.db, household.id, currentTime);
+    const accountUrl = `/account/registrations/${created.registration.id}/culturals`;
+    const openRegistrations = await app.inject({ url: '/account/registrations', headers: { cookie: `pongal_session=${sessionToken}` } });
+    expect(openRegistrations.body).toContain(`href="${accountUrl}"`);
+    expect(openRegistrations.body).toContain('You can update cultural details until December 28, 2026.');
+
+    currentTime = new Date('2026-12-29T05:00:00.000Z');
+    const expiredStatus = await app.inject(`/register/access/${token}`);
+    expect(expiredStatus.body).toContain('The cultural update deadline has passed. Contact the organizers for changes.');
+    expect(expiredStatus.body).not.toContain(`/register/access/${token}/culturals`);
+    const expiredRegistrations = await app.inject({ url: '/account/registrations', headers: { cookie: `pongal_session=${sessionToken}` } });
+    expect(expiredRegistrations.body).toContain('The cultural update deadline has passed. Contact the organizers for changes.');
+    expect(expiredRegistrations.body).not.toContain(`href="${accountUrl}"`);
   });
 
   it('My Registrations redirects a signed-out visitor', async () => {

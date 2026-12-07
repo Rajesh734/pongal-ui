@@ -1,0 +1,74 @@
+<% layout('../../survey/views/layout', { title: it.title }) %>
+    <section class="card admin-home">
+      <p class="admin-banner"><%~ it.t('Signed in as {email}', { email: '<strong>' + it.esc(it.adminEmail) + '</strong>' }) %></p>
+      <h1><%= it.t('Cultural program') %></h1>
+      <p><%= it.t('Manage the cultural edit deadline and update performance details submitted with registrations.') %></p>
+<% if (it.message) { %>
+      <p class="notice" role="<%= it.messageIsError ? 'alert' : 'status' %>"><%= it.t(it.message) %></p>
+<% } %>
+      <form method="get" action="/admin/cultural-program" class="admin-filters">
+        <label for="cultural-event"><%= it.t('Event') %></label>
+        <select id="cultural-event" name="event">
+<% it.events.forEach((event) => { %>
+          <option value="<%= event.slug %>" <%= event.id === it.event.id ? 'selected' : '' %>><%= event.name %></option>
+<% }) %>
+        </select>
+        <button class="button" type="submit"><%= it.t('Filter') %></button>
+      </form>
+
+      <section aria-labelledby="cultural-deadline-heading">
+        <h2 id="cultural-deadline-heading"><%= it.t('Cultural edit deadline') %></h2>
+        <p><%= it.t('When a deadline is set, households can edit through that date. With no deadline, edits stay open until disabled below.') %> <strong><%= it.event.timezone %></strong></p>
+        <form method="post" action="/admin/cultural-program/deadline">
+          <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+          <input type="hidden" name="event" value="<%= it.event.slug %>">
+          <fieldset class="field">
+            <label for="cultural-edit-deadline"><%= it.t('Allow cultural edits through') %></label>
+            <input id="cultural-edit-deadline" name="deadline" type="date" value="<%= it.deadlineValue %>">
+          </fieldset>
+          <label class="choice"><input type="checkbox" name="disableCulturalEdits" value="yes" <%= it.culturalEditsDisabled ? 'checked' : '' %>> <span><%= it.t('Disable cultural edits immediately') %></span></label>
+          <button class="button primary" type="submit"><%= it.t('Save deadline') %></button>
+          <button class="button" type="submit" name="clearDeadline" value="yes"><%= it.t('Clear deadline') %></button>
+        </form>
+      </section>
+
+      <section aria-labelledby="cultural-entries-heading">
+        <h2 id="cultural-entries-heading"><%= it.t('Registered cultural entries') %></h2>
+<% if (!it.rows.length) { %>
+        <p class="muted"><%= it.t('No cultural performances are registered for this event.') %></p>
+<% } else { %>
+        <div class="admin-events">
+<% it.rows.forEach(({ performance, registration, household }) => { %>
+          <article class="admin-event">
+            <h3><%= performance.title %></h3>
+            <p><strong><%= it.t('Household') %>:</strong> <%= household.name %> · <%= household.email %> · <%= it.t('Registration status') %>: <%= registration.status %></p>
+            <form method="post" action="/admin/cultural-program/<%= performance.id %>?event=<%= it.event.slug %>">
+              <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+              <fieldset class="field">
+                <label for="performance-title-<%= performance.id %>"><%= it.t('Performance name or type') %></label>
+                <input id="performance-title-<%= performance.id %>" name="title" type="text" maxlength="150" value="<%= performance.title %>" required>
+              </fieldset>
+              <fieldset class="field">
+                <label for="performer-names-<%= performance.id %>"><%= it.t('Performer or group name (optional)') %></label>
+                <input id="performer-names-<%= performance.id %>" name="participantNames" type="text" maxlength="150" value="<%= performance.participantNames ?? '' %>">
+              </fieldset>
+              <fieldset class="field">
+                <label for="performer-count-<%= performance.id %>"><%= it.t('Number of performers') %></label>
+                <input id="performer-count-<%= performance.id %>" name="participantCount" type="number" min="1" max="100" value="<%= performance.participantCount %>" required>
+              </fieldset>
+              <fieldset class="field">
+                <label for="performance-duration-<%= performance.id %>"><%= it.t('Performance duration in minutes') %></label>
+                <input id="performance-duration-<%= performance.id %>" name="durationMinutes" type="number" min="1" max="<%= it.event.configSnapshot.registration.performance_duration_minutes.group_5_plus %>" value="<%= performance.durationMinutes %>" required>
+              </fieldset>
+              <fieldset class="field">
+                <label for="compere-introduction-<%= performance.id %>"><%= it.t('Compere introduction') %></label>
+                <textarea id="compere-introduction-<%= performance.id %>" name="compereIntroduction" maxlength="500"><%= performance.compereIntroduction ?? '' %></textarea>
+              </fieldset>
+              <button class="button primary" type="submit"><%= it.t('Save cultural details') %></button>
+            </form>
+          </article>
+<% }) %>
+        </div>
+<% } %>
+      </section>
+    </section>

@@ -64,6 +64,20 @@
       "when": 1796600016172,
       "tag": "0008_yielding_taskmaster",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796605646668,
+      "tag": "0009_kind_firebrand",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796608795617,
+      "tag": "0010_graceful_azazel",
+      "breakpoints": true
     }
   ]
 }

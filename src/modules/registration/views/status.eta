@@ -7,7 +7,11 @@
     <% } else if (it.registrationEmailStatus === 'not-sent') { %>
       <p class="notice registration-email-notice" role="status"><%= it.t('We could not send the registration email. Your registration details are available on this page.') %></p>
     <% } %>
-      <p class="notice registration-readonly" role="note"><%= it.t('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.') %></p>
+      <p class="notice registration-readonly" role="note"><%= it.t('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.') %></p>
+      <p class="notice cultural-edit-guidance" role="status"><%= it.culturalEditGuidance %></p>
+    <% if (it.culturalEditOpen) { %>
+      <p><a class="button" href="<%= it.culturalEditUrl %>"><%= it.t('Update cultural details') %></a></p>
+    <% } %>
     <% if (it.venue) { %>
       <h2><%= it.t('Venue') %></h2>
       <p><strong><%= it.venue.name %></strong></p>
@@ -23,15 +27,18 @@
         <li><%= attendee.name %> - <%= attendee.ageBand === '11_plus' ? it.t('Age 11+') : attendee.ageBand === '5_to_10' ? it.t('Age 5-10') : it.t('Under 5') %></li>
 <% }) %>
       </ul>
-    <% if (it.performances.length) { %>
       <h2><%= it.t('Cultural performances') %></h2>
+    <% if (it.performances.length) { %>
     <% it.performances.forEach((performance) => { %>
       <article>
         <h3><%= performance.title %></h3>
-        <p><%= performance.participantNames %> - <%= it.t('{count} performers, {minutes} minutes', { count: performance.participantCount, minutes: performance.durationMinutes }) %></p>
-        <p><%= performance.compereIntroduction %></p>
+        <p><strong><%= it.t('Performer or group name') %>:</strong> <%= performance.participantNames ?? it.t('Not provided') %></p>
+        <p><strong><%= it.t('Performers') %>:</strong> <%= it.t('{count} performers, {minutes} minutes', { count: performance.participantCount, minutes: performance.durationMinutes }) %></p>
+        <p><strong><%= it.t('Short introduction for the compere') %>:</strong> <%= performance.compereIntroduction ?? it.t('Not provided') %></p>
       </article>
     <% }) %>
+    <% } else { %>
+      <p><%= it.t('No cultural performances have been submitted.') %></p>
     <% } %>
       <p><strong><%= it.t('Total due: {amount}', { amount: it.amount }) %></strong></p>
     <% if (it.payment.declaredAt && it.payment.status !== 'confirmed') { %>
@@ -54,17 +61,18 @@
     <% } else if (it.payment.declaredAt) { %>
       <p><%= it.t('Payment marked as sent. Do not pay again. Your registration status and QR code will be completed after an organizer confirms the payment.') %></p>
     <% } else { %>
+      <p class="form-required-note"><%= it.t('Required fields are marked with an asterisk (*).') %></p>
       <form method="post" action="/register/access/<%= it.requestToken %>/payment" data-validate-on-blur novalidate>
         <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
         <fieldset class="field">
-          <label for="payerName"><%= it.t('Name shown on the Zelle payment') %></label>
+          <label for="payerName"><%= it.t('Name shown on the Zelle payment') %> <span class="required-marker" aria-hidden="true">*</span></label>
           <input id="payerName" name="payerName" required minlength="2" maxlength="150">
         </fieldset>
         <fieldset class="field">
-          <label for="zelleReference"><%= it.t('Zelle confirmation or payment reference') %></label>
+          <label for="zelleReference"><%= it.t('Zelle confirmation or payment reference') %> <span class="required-marker" aria-hidden="true">*</span></label>
           <input id="zelleReference" name="zelleReference" required maxlength="100">
         </fieldset>
-        <label class="choice consent"><input id="paymentSent" type="checkbox" name="paymentSent" value="yes" required> <span><%= it.t('I sent this payment') %></span></label>
+        <label class="choice consent"><input id="paymentSent" type="checkbox" name="paymentSent" value="yes" required> <span><%= it.t('I sent this payment') %> <span class="required-marker" aria-hidden="true">*</span></span></label>
         <button class="button primary" type="submit"><%= it.t('Submit payment details') %></button>
       </form>
       <p><a class="button" href="/register/access/<%= it.requestToken %>?later=1"><%= it.t('Save registration and pay later') %></a></p>

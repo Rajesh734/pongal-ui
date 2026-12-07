@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { ADMIN_ACCESS_DENIED, ADMIN_ACCESS_UNAVAILABLE, ADMIN_DEV_WARNING, ADMIN_DISABLED_WARNING, AdminAccessError, createAdminVerifier } from './auth.js';
 import { surveyState } from '../../core/survey-state.js';
 import { countActiveResponses, findEventBySlug, listEvents } from '../survey/repo.js';
@@ -7,13 +7,16 @@ import { isValidLocalDate, timestampInZone } from '../../core/time.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
 import { inTransaction, writeHistory } from '../../db/history.js';
 import { events as eventTable } from '../../db/schema/index.js';
+import { buildCulturalPerformanceSchema } from '../../shared/registration-schema.js';
 import {
+  CulturalProgramError,
   CheckInPermissionError,
   grantCheckInPermission,
   listActiveCheckInPermissions,
   listPortalRegistrations,
   registrationCsv,
   revokeCheckInPermission,
+  updatePortalCulturalPerformance,
   volunteerRows,
 } from './portal-reports.js';
 import { confirmRegistrationPayment, RegistrationEditError } from '../registration/service.js';
@@ -124,6 +127,132 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
       await writeHistory(tx, 'event', updated.id, 'update', updated, request.adminEmail);
     });
     return reply.redirect(`/admin/registration-deadline?event=${encodeURIComponent(event.slug)}&updated=1`, 303);
+  });
+
+  async function culturalProgramPage(request, reply, events, event, {
+    message = null,
+    messageIsError = false,
+    statusCode = 200,
+    deadlineValue = event?.culturalEditDeadlineDate ?? '',
+  } = {}) {
+    const registrations = event ? await listPortalRegistrations(db, { eventId: event.id, status: 'all' }) : [];
+    const rows = registrations.flatMap((row) => row.performances.map((performance) => ({
+      performance,
+      registration: row.registration,
+      household: row.household,
+    })));
+    const pageMessage = message ?? (request.query.deadline === 'updated'
+      ? 'Cultural edit settings updated.'
+      : request.query.deadline === 'cleared'
+        ? 'Cultural edit deadline cleared.'
+        : request.query.updated === '1'
+          ? 'Cultural entry updated.'
+          : null);
+    return reply.code(statusCode).view('modules/admin/views/cultural-program.eta', {
+      title: 'Cultural program',
+      adminEmail: request.adminEmail,
+      events,
+      event,
+      rows,
+      deadlineValue,
+      culturalEditsDisabled: event.culturalEditsDisabled,
+      message: pageMessage,
+      messageIsError,
+      csrfToken: issueCsrfToken(request, reply, config),
+    });
+  }
+
+  app.get('/cultural-program', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send('No registration event is available.');
+    return culturalProgramPage(request, reply, events, event);
+  });
+
+  app.post('/cultural-program/deadline', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const submittedEvent = events.find((candidate) => candidate.slug === request.body?.event);
+    const event = submittedEvent ?? selectEvent(events, request.body?.event);
+    if (!event) return reply.code(404).send('No registration event is available.');
+    if (!submittedEvent) {
+      return culturalProgramPage(request, reply, events, event, {
+        message: 'Choose a valid registration event.',
+        messageIsError: true,
+        statusCode: 400,
+      });
+    }
+
+    const deadlineValue = request.body?.clearDeadline === 'yes' ? '' : request.body?.deadline ?? '';
+    if (deadlineValue !== '' && !isValidLocalDate(deadlineValue)) {
+      return culturalProgramPage(request, reply, events, event, {
+        message: 'Enter a valid cultural edit deadline.',
+        messageIsError: true,
+        statusCode: 400,
+        deadlineValue,
+      });
+    }
+
+    const deadline = deadlineValue || null;
+    const culturalEditsDisabled = request.body?.disableCulturalEdits === 'yes';
+    await inTransaction(db, async (tx) => {
+      const [updated] = await tx
+        .update(eventTable)
+        .set({ culturalEditDeadlineDate: deadline, culturalEditsDisabled, updatedAt: now() })
+        .where(eq(eventTable.id, event.id))
+        .returning();
+      if (!updated) throw new Error(`Registration event '${event.slug}' disappeared while saving its cultural edit deadline.`);
+      await writeHistory(tx, 'event', updated.id, 'update', updated, request.adminEmail);
+    });
+    const change = deadline ? 'updated' : 'cleared';
+    return reply.redirect(`/admin/cultural-program?event=${encodeURIComponent(event.slug)}&deadline=${change}`, 303);
+  });
+
+  app.post('/cultural-program/:performanceId', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = events.find((candidate) => candidate.slug === request.query.event);
+    if (!event) return reply.code(404).send('No registration event is available.');
+
+    const performanceSchema = buildCulturalPerformanceSchema(event.configSnapshot.registration);
+    const validation = performanceSchema.safeParse({
+      performances: [{
+        performanceId: request.params.performanceId,
+        title: request.body?.title,
+        participantNames: request.body?.participantNames,
+        participantCount: request.body?.participantCount,
+        durationMinutes: request.body?.durationMinutes,
+        compereIntroduction: request.body?.compereIntroduction,
+      }],
+    });
+    if (!validation.success) {
+      return culturalProgramPage(request, reply, events, event, {
+        message: validation.error.issues[0]?.message ?? 'Please fix the cultural entry details.',
+        messageIsError: true,
+        statusCode: 400,
+      });
+    }
+
+    const [{ performanceId, ...data }] = validation.data.performances;
+    try {
+      await updatePortalCulturalPerformance(db, {
+        eventId: event.id,
+        performanceId,
+        data,
+        adminEmail: request.adminEmail,
+      });
+    } catch (error) {
+      if (error instanceof CulturalProgramError) {
+        return culturalProgramPage(request, reply, events, event, {
+          message: error.message,
+          messageIsError: true,
+          statusCode: 404,
+        });
+      }
+      throw error;
+    }
+    return reply.redirect(`/admin/cultural-program?event=${encodeURIComponent(event.slug)}&updated=1`, 303);
   });
 
   app.get('/registrations', async (request, reply) => {

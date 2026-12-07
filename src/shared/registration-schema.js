@@ -16,6 +16,38 @@ function checked(value) {
   return value === true || value === 'yes' || value === 'on';
 }
 
+function optionalText(value) {
+  if (value == null) return null;
+  if (typeof value !== 'string') return value;
+  return value.trim() || null;
+}
+
+function performanceSchemaFor(registrationConfig) {
+  return z.object({
+    title: z.string().trim().min(1, 'Enter a performance name or type.').max(150, 'Performance names can be up to 150 characters.'),
+    participantNames: z.string().trim().max(150, 'Performer or group names can be up to 150 characters.')
+      .nullable().optional().transform(optionalText),
+    participantCount: z.coerce.number().int().min(1, 'Enter the number of performers.').max(100, 'A performance can include up to 100 performers.'),
+    durationMinutes: z.coerce.number().int().min(1, 'Enter the performance duration in minutes.')
+      .max(registrationConfig.performance_duration_minutes.group_5_plus, 'The performance duration exceeds the event maximum.'),
+    compereIntroduction: z.string().trim().max(500, 'The compere introduction can be up to 500 characters.')
+      .nullable().optional().transform(optionalText),
+  }).superRefine((performance, ctx) => {
+    const maxDuration = performance.participantCount === 1
+      ? registrationConfig.performance_duration_minutes.solo
+      : performance.participantCount <= 4
+        ? registrationConfig.performance_duration_minutes.group_2_to_4
+        : registrationConfig.performance_duration_minutes.group_5_plus;
+    if (performance.durationMinutes > maxDuration) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['durationMinutes'],
+        message: `The maximum performance time is ${registrationConfig.performance_duration_minutes.solo} minutes for a solo, ${registrationConfig.performance_duration_minutes.group_2_to_4} minutes for 2-4 performers, or ${registrationConfig.performance_duration_minutes.group_5_plus} minutes for 5 or more performers.`,
+      });
+    }
+  });
+}
+
 function normalizedPhone(direct, countryCode, nationalNumber, otherCountryCode) {
   const raw = String(direct ?? '').trim();
   if (raw) return raw.replace(/[\s().-]/g, '');
@@ -38,7 +70,7 @@ export function normalizeRegistrationInput(raw = {}) {
       }));
 
   const performanceTitles = values(raw.performanceTitle);
-  const performances = Array.isArray(raw.performances)
+  const performanceInputs = Array.isArray(raw.performances)
     ? raw.performances
     : performanceTitles.map((title, index) => ({
         title,
@@ -47,6 +79,14 @@ export function normalizeRegistrationInput(raw = {}) {
         durationMinutes: values(raw.performanceDuration)[index],
         compereIntroduction: values(raw.performanceIntroduction)[index],
       })).filter((performance) => Object.values(performance).some((value) => value != null && String(value).trim() !== ''));
+  const performances = performanceInputs.map((performance) => {
+    if (!performance || typeof performance !== 'object') return performance;
+    return {
+      ...performance,
+      participantNames: optionalText(performance.participantNames),
+      compereIntroduction: optionalText(performance.compereIntroduction),
+    };
+  });
 
   const mobileCountryCode = raw.mobileCountryCode ?? '+1';
   const mobileE164 = normalizedPhone(raw.mobileE164, mobileCountryCode, raw.mobileNumber, raw.mobileOtherCountryCode);
@@ -72,6 +112,43 @@ export function normalizeRegistrationInput(raw = {}) {
   };
 }
 
+export function normalizeCulturalPerformanceInput(raw = {}) {
+  const performanceTitles = values(raw.performanceTitle);
+  const performanceIds = values(raw.performanceId);
+  const performanceInputs = Array.isArray(raw.performances)
+    ? raw.performances
+    : performanceTitles.map((title, index) => ({
+        performanceId: performanceIds[index],
+        title,
+        participantNames: values(raw.performanceParticipants)[index],
+        participantCount: values(raw.performanceParticipantCount)[index],
+        durationMinutes: values(raw.performanceDuration)[index],
+        compereIntroduction: values(raw.performanceIntroduction)[index],
+      })).filter((performance) => Object.values(performance).some((value) => value != null && String(value).trim() !== ''));
+  return {
+    performances: performanceInputs.map((performance) => ({
+      ...performance,
+      performanceId: optionalText(performance.performanceId ?? performance.id),
+      participantNames: optionalText(performance.participantNames),
+      compereIntroduction: optionalText(performance.compereIntroduction),
+    })),
+  };
+}
+
+export function buildCulturalPerformanceSchema(registrationConfig) {
+  const performanceSchema = performanceSchemaFor(registrationConfig).extend({
+    performanceId: z.union([
+      z.string().uuid('Invalid performance entry.'),
+      z.literal(''),
+    ]).nullable().optional().transform((value) => value || null),
+  });
+  return z.object({
+    performances: z.array(performanceSchema)
+      .min(1, 'Add at least one performance to update.')
+      .max(registrationConfig.max_performances, 'A family may register up to two performances. Contact the organizers for more.'),
+  });
+}
+
 export function buildRegistrationSchema(registrationConfig) {
   const roleCodes = registrationConfig.volunteer_roles.map((role) => role.code);
   const attendeeSchema = z.object({
@@ -80,15 +157,6 @@ export function buildRegistrationSchema(registrationConfig) {
     willingToVolunteer: z.boolean().default(false),
     volunteerRoles: z.array(z.string()).default([]),
   });
-  const performanceSchema = z.object({
-    title: z.string().trim().min(1, 'Enter a performance name or type.').max(150, 'Performance names can be up to 150 characters.'),
-    participantNames: z.string().trim().min(1, 'Enter the performer or group name.').max(150, 'Performer or group names can be up to 150 characters.'),
-    participantCount: z.coerce.number().int().min(1, 'Enter the number of performers.').max(100, 'A performance can include up to 100 performers.'),
-    durationMinutes: z.coerce.number().int().min(1, 'Enter the performance duration in minutes.')
-      .max(registrationConfig.performance_duration_minutes.group_5_plus, 'The performance duration exceeds the event maximum.'),
-    compereIntroduction: z.string().trim().min(1, 'Enter a short introduction for the compere.').max(500, 'The compere introduction can be up to 500 characters.'),
-  });
-
   return z
     .object({
       contactName: z.string().trim().min(2, 'Enter the primary contact name.').max(150, 'The contact name can be up to 150 characters.'),
@@ -103,7 +171,7 @@ export function buildRegistrationSchema(registrationConfig) {
       whatsappE164: z.union([z.literal(''), z.string().regex(E164, 'Enter a valid WhatsApp number for the selected country.')]).transform((value) => value || null),
       whatsappConsent: z.boolean(),
       attendees: z.array(attendeeSchema).min(1, 'Add at least one attendee to continue.').max(100, 'A registration can include up to 100 attendees.'),
-      performances: z.array(performanceSchema).max(registrationConfig.max_performances, 'A family may register up to two performances. Contact the organizers for more.'),
+      performances: z.array(performanceSchemaFor(registrationConfig)).max(registrationConfig.max_performances, 'A family may register up to two performances. Contact the organizers for more.'),
     })
     .superRefine((data, ctx) => {
       if (data.mobileCountryCode === 'other' && !OTHER_CALLING_CODE.test(data.mobileOtherCountryCode)) {
@@ -141,20 +209,6 @@ export function buildRegistrationSchema(registrationConfig) {
         }
         if (!attendee.willingToVolunteer && attendee.volunteerRoles.length > 0) {
           ctx.addIssue({ code: 'custom', path: ['attendees', index, 'willingToVolunteer'], message: 'Select willing to volunteer before choosing roles.' });
-        }
-      }
-      for (const [index, performance] of data.performances.entries()) {
-        const maxDuration = performance.participantCount === 1
-          ? registrationConfig.performance_duration_minutes.solo
-          : performance.participantCount <= 4
-            ? registrationConfig.performance_duration_minutes.group_2_to_4
-            : registrationConfig.performance_duration_minutes.group_5_plus;
-        if (performance.durationMinutes > maxDuration) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['performances', index, 'durationMinutes'],
-            message: `The maximum performance time is ${registrationConfig.performance_duration_minutes.solo} minutes for a solo, ${registrationConfig.performance_duration_minutes.group_2_to_4} minutes for 2-4 performers, or ${registrationConfig.performance_duration_minutes.group_5_plus} minutes for 5 or more performers.`,
-          });
         }
       }
     })

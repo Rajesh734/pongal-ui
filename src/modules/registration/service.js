@@ -326,6 +326,60 @@ export function updateRegistration(db, { event, registrationId, data, now = new 
   });
 }
 
+export function updateCulturalPerformances(db, { registrationId, performances, now = new Date() }) {
+  return inTransaction(db, async (tx) => {
+    const [registration] = await tx
+      .select()
+      .from(registrations)
+      .where(and(eq(registrations.id, registrationId), isNull(registrations.deletedAt)));
+    if (!registration || registration.status === 'cancelled') {
+      throw new RegistrationEditError('This registration is no longer available.');
+    }
+
+    const existing = await tx
+      .select()
+      .from(registrationPerformances)
+      .where(eq(registrationPerformances.registrationId, registration.id));
+    const existingIds = new Set(existing.map((performance) => performance.id));
+    const submittedIds = performances.flatMap((performance) => performance.performanceId ? [performance.performanceId] : []);
+    const submittedIdSet = new Set(submittedIds);
+    if (submittedIdSet.size !== submittedIds.length
+      || submittedIds.some((id) => !existingIds.has(id))
+      || [...existingIds].some((id) => !submittedIdSet.has(id))) {
+      throw new RegistrationEditError('Submitted cultural entries changed. Reload the page and try again.');
+    }
+
+    for (const performance of performances) {
+      const { performanceId, ...details } = performance;
+      if (performanceId) {
+        await tx
+          .update(registrationPerformances)
+          .set(details)
+          .where(and(
+            eq(registrationPerformances.id, performanceId),
+            eq(registrationPerformances.registrationId, registration.id),
+          ));
+      } else {
+        await tx.insert(registrationPerformances).values({
+          registrationId: registration.id,
+          ...details,
+          createdAt: now,
+        });
+      }
+    }
+
+    const updated = await tx
+      .select()
+      .from(registrationPerformances)
+      .where(eq(registrationPerformances.registrationId, registration.id));
+    await writeHistory(tx, 'registration', registration.id, 'update', {
+      registrationId: registration.id,
+      performances: updated,
+    }, 'public');
+    return updated;
+  });
+}
+
 export function declarePaymentSent(db, { registrationId, payerName, zelleReference, now = new Date() }) {
   const cleanPayerName = typeof payerName === 'string' ? payerName.trim() : '';
   const cleanReference = typeof zelleReference === 'string' ? zelleReference.trim() : '';

@@ -1,14 +1,20 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import { clientIp } from '../../core/abuse.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
 import { googleMapsSearchUrl } from '../../core/site.js';
-import { events } from '../../db/schema/index.js';
+import { events, registrationPerformances, registrations } from '../../db/schema/index.js';
 import { findHouseholdSession } from '../auth/service.js';
 import { PHONE_COUNTRIES, splitPhoneE164 } from '../../shared/phone-countries.js';
 import { calculateFamilyTotal, summarizeAgeBands } from '../../shared/registration-pricing.js';
 import { formatRegistrationDeadline, registrationDeadlineCloseAt } from '../../shared/registration-deadline.js';
-import { buildRegistrationSchema, normalizeRegistrationInput, validateRegistration } from '../../shared/registration-schema.js';
+import {
+  buildCulturalPerformanceSchema,
+  buildRegistrationSchema,
+  normalizeCulturalPerformanceInput,
+  normalizeRegistrationInput,
+  validateRegistration,
+} from '../../shared/registration-schema.js';
 import {
   CheckInAccessError,
   hasCheckInPermission,
@@ -24,8 +30,10 @@ import {
   findRegistrationByAccessToken,
   listHouseholdRegistrations,
   PaymentDeclarationError,
+  RegistrationEditError,
   RegistrationConflictError,
   RegistrationOwnershipError,
+  updateCulturalPerformances,
 } from './service.js';
 
 const VIEWS = 'modules/registration/views';
@@ -93,12 +101,19 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
   } = {}) {
     const prices = event.configSnapshot.registration.prices_cents;
     const closed = currentTime >= registrationDeadlineCloseAt(event.registrationDeadlineDate, event.timezone);
+    const culturalEditDeadlineLabel = event.culturalEditDeadlineDate
+      ? formatRegistrationDeadline(event.culturalEditDeadlineDate, request.locale)
+      : null;
     return reply.code(statusCode).view(`${VIEWS}/form.eta`, {
       title,
       event,
       showAccountRecommendation: !closed && !request.registrationAccount,
       registrationClosed: closed,
       registrationDeadlineLabel: formatRegistrationDeadline(event.registrationDeadlineDate, request.locale),
+      culturalEditDeadlineLabel,
+      culturalEditWindowOpen: !event.culturalEditsDisabled
+        && (!event.culturalEditDeadlineDate || currentTime < registrationDeadlineCloseAt(event.culturalEditDeadlineDate, event.timezone)),
+      culturalEditDisabled: event.culturalEditsDisabled,
       values,
       prices,
       initialTotalCents: calculateFamilyTotal(values.attendees, prices),
@@ -110,6 +125,25 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       phoneCountries: PHONE_COUNTRIES,
       formAction: '/register',
     });
+  }
+
+  function culturalEditState(request, event, currentTime, registration) {
+    const deadlineLabel = event.culturalEditDeadlineDate
+      ? formatRegistrationDeadline(event.culturalEditDeadlineDate, request.locale)
+      : null;
+    const editOpen = registration.status !== 'cancelled'
+      && !event.culturalEditsDisabled
+      && (!event.culturalEditDeadlineDate || currentTime < registrationDeadlineCloseAt(event.culturalEditDeadlineDate, event.timezone));
+    const guidance = registration.status === 'cancelled'
+      ? request.t('This registration is no longer available.')
+      : editOpen
+        ? event.culturalEditDeadlineDate
+          ? request.t('You can update cultural details until {date}. Other registration details cannot be changed online.', { date: deadlineLabel })
+          : request.t('Cultural details can be updated online until the organizer disables edits.')
+        : !event.culturalEditsDisabled && event.culturalEditDeadlineDate
+          ? request.t('The cultural update deadline has passed. Contact the organizers for changes.')
+          : request.t('Cultural updates are currently closed. Contact the organizers if you need to change them.');
+    return { culturalEditOpen: editOpen, culturalEditDeadlineLabel: deadlineLabel, culturalEditGuidance: guidance };
   }
 
   app.get('/register', async (request, reply) => {
@@ -199,6 +233,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       request.registrationAccount.household.id,
       config.QR_PASS_ENCRYPTION_KEY,
     );
+    const currentTime = now();
     const rows = await Promise.all(registrations.map(async (row) => ({
       ...row,
       venue: row.event.configSnapshot.venue ?? null,
@@ -206,8 +241,10 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
         ? googleMapsSearchUrl(row.event.configSnapshot.venue.address)
         : null,
       qrCodeDataUrl: row.entryPass ? await QRCode.toDataURL(row.entryPass, { errorCorrectionLevel: 'M', margin: 2, scale: 6 }) : null,
+      ...culturalEditState(request, row.event, currentTime, row.registration),
     })));
-    return reply.view(`${VIEWS}/account-registrations.eta`, { title: request.t('My Registrations'), rows });
+    const message = request.query.cultural === 'updated' ? request.t('Cultural details updated. Other registration details remain unchanged.') : null;
+    return reply.view(`${VIEWS}/account-registrations.eta`, { title: request.t('My Registrations'), rows, message });
   });
 
   async function renderAccessStatus(request, reply, token, result, message = null, status = 200, registrationEmailStatus = null) {
@@ -215,6 +252,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     const qrCodeDataUrl = result.entryPass
       ? await QRCode.toDataURL(result.entryPass, { errorCorrectionLevel: 'M', margin: 2, scale: 6 })
       : null;
+    const culturalState = culturalEditState(request, event, now(), result.registration);
     return reply.code(status).view(`${VIEWS}/status.eta`, {
       title: request.t('{event} registration', { event: event.name }),
       requestToken: token,
@@ -227,6 +265,8 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       household: result.household,
       attendees: result.attendees,
       performances: result.performances,
+      culturalEditUrl: `/register/access/${token}/culturals`,
+      ...culturalState,
       payment: result.payment,
       qrCodeDataUrl,
       amount: formatAmount(result.registration.totalCents),
@@ -246,11 +286,170 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       ? 'Payment marked as sent. Do not pay again. An organizer will confirm the payment, then your registration status and QR code will be completed.'
       : request.query.later === '1'
         ? 'Your registration is saved and payment is still pending. Pay later using the Zelle instructions below; your QR code will be available after an organizer confirms payment.'
+      : request.query.cultural === 'updated'
+        ? 'Cultural details updated. Other registration details remain unchanged.'
       : request.query.updated === '1'
         ? 'Registration updated. Submit payment details again for the new total.'
         : null;
     const registrationEmailStatus = ['sent', 'not-sent'].includes(request.query.email) ? request.query.email : null;
     return renderAccessStatus(request, reply, request.params.token, result, message, 200, registrationEmailStatus);
+  });
+
+  function renderCulturalEdit(request, reply, token, result, event, {
+    currentTime = now(),
+    message = null,
+    statusCode = 200,
+    performances = result.performances,
+    formAction = `/register/access/${token}/culturals`,
+    backUrl = `/register/access/${token}`,
+  } = {}) {
+    const culturalState = culturalEditState(request, event, currentTime, result.registration);
+    return reply.code(statusCode).view(`${VIEWS}/cultural-edit.eta`, {
+      title: request.t('Cultural details for {event}', { event: event.name }),
+      event,
+      performances,
+      formAction,
+      backUrl,
+      ...culturalState,
+      message: message ? request.t(message) : null,
+      messageIsError: statusCode >= 400,
+      csrfToken: issueCsrfToken(request, reply, config),
+      maxPerformances: event.configSnapshot.registration.max_performances,
+      limits: event.configSnapshot.registration.performance_duration_minutes,
+    });
+  }
+
+  async function findGuestCulturalEdit(request) {
+    const currentTime = now();
+    const result = await findRegistrationByAccessToken(db, request.params.token, currentTime, config.QR_PASS_ENCRYPTION_KEY);
+    if (!result || result.registration.status === 'cancelled') return null;
+    const [event] = await db.select().from(events).where(eq(events.id, result.registration.eventId));
+    if (!event?.configSnapshot?.registration) throw new Error(`Event for registration '${result.registration.id}' is missing.`);
+    return { result, event, currentTime };
+  }
+
+  async function saveCulturalPerformances(request, reply, {
+    token,
+    result,
+    event,
+    currentTime,
+    formAction = `/register/access/${token}/culturals`,
+    backUrl = `/register/access/${token}`,
+    successUrl = `/register/access/${token}?cultural=updated`,
+  }) {
+    if (event.culturalEditsDisabled
+      || (event.culturalEditDeadlineDate && currentTime >= registrationDeadlineCloseAt(event.culturalEditDeadlineDate, event.timezone))) {
+      return renderCulturalEdit(request, reply, token, result, event, {
+        currentTime,
+        formAction,
+        backUrl,
+        statusCode: 410,
+      });
+    }
+
+    const values = normalizeCulturalPerformanceInput(request.body);
+    const validation = buildCulturalPerformanceSchema(event.configSnapshot.registration).safeParse(values);
+    if (!validation.success) {
+      return renderCulturalEdit(request, reply, token, result, event, {
+        currentTime,
+        formAction,
+        backUrl,
+        message: validation.error.issues[0]?.message ?? 'Please fix the highlighted details below.',
+        performances: values.performances,
+        statusCode: 400,
+      });
+    }
+
+    try {
+      await updateCulturalPerformances(db, {
+        registrationId: result.registration.id,
+        performances: validation.data.performances,
+        now: currentTime,
+      });
+      return reply.redirect(successUrl, 303);
+    } catch (error) {
+      if (error instanceof RegistrationEditError) {
+        const statusCode = error.message === 'This registration is no longer available.' ? 404 : 409;
+        return renderCulturalEdit(request, reply, token, result, event, {
+          currentTime,
+          formAction,
+          backUrl,
+          message: error.message,
+          performances: values.performances,
+          statusCode,
+        });
+      }
+      throw error;
+    }
+  }
+
+  app.get('/register/access/:token/culturals', async (request, reply) => {
+    const context = await findGuestCulturalEdit(request);
+    if (!context) {
+      return reply.code(404).view('core/views/error.eta', {
+        title: request.t('Registration not found'),
+        message: request.t('This registration link is no longer valid.'),
+        requestId: request.id,
+      });
+    }
+    return renderCulturalEdit(request, reply, request.params.token, context.result, context.event, { currentTime: context.currentTime });
+  });
+
+  app.post('/register/access/:token/culturals', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {
+    const context = await findGuestCulturalEdit(request);
+    if (!context) {
+      return reply.code(404).view('core/views/error.eta', {
+        title: request.t('Registration not found'),
+        message: request.t('This registration link is no longer valid.'),
+        requestId: request.id,
+      });
+    }
+    return saveCulturalPerformances(request, reply, { ...context, token: request.params.token });
+  });
+
+  async function findAccountCulturalEdit(request) {
+    if (!request.registrationAccount) return null;
+    const currentTime = now();
+    const [registration] = await db.select().from(registrations).where(and(
+      eq(registrations.id, request.params.registrationId),
+      eq(registrations.householdId, request.registrationAccount.household.id),
+      isNull(registrations.deletedAt),
+    ));
+    if (!registration || registration.status === 'cancelled') return null;
+    const [[event], performances] = await Promise.all([
+      db.select().from(events).where(eq(events.id, registration.eventId)),
+      db.select().from(registrationPerformances).where(eq(registrationPerformances.registrationId, registration.id)),
+    ]);
+    if (!event?.configSnapshot?.registration) throw new Error(`Event for registration '${registration.id}' is missing.`);
+    return { result: { registration, performances }, event, currentTime };
+  }
+
+  app.get('/account/registrations/:registrationId/culturals', async (request, reply) => {
+    if (!request.registrationAccount) {
+      return reply.redirect(`/login?message=${encodeURIComponent('Sign in to update cultural details.')}`, 303);
+    }
+    const context = await findAccountCulturalEdit(request);
+    if (!context) return reply.callNotFound();
+    return renderCulturalEdit(request, reply, '', context.result, context.event, {
+      currentTime: context.currentTime,
+      formAction: `/account/registrations/${request.params.registrationId}/culturals`,
+      backUrl: '/account/registrations',
+    });
+  });
+
+  app.post('/account/registrations/:registrationId/culturals', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {
+    if (!request.registrationAccount) {
+      return reply.redirect(`/login?message=${encodeURIComponent('Sign in to update cultural details.')}`, 303);
+    }
+    const context = await findAccountCulturalEdit(request);
+    if (!context) return reply.callNotFound();
+    return saveCulturalPerformances(request, reply, {
+      ...context,
+      token: '',
+      formAction: `/account/registrations/${request.params.registrationId}/culturals`,
+      backUrl: '/account/registrations',
+      successUrl: '/account/registrations?cultural=updated',
+    });
   });
 
   app.get('/register/edit/:token', async (request, reply) => {

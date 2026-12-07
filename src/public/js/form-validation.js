@@ -31,7 +31,9 @@ function messageFor(field) {
     return field.tagName === 'SELECT' ? t('Choose {label}.', { label }) : t('Enter {label}.', { label });
   }
   if (!value && !performanceHasValues) return '';
-  if (performanceHasValues && performance?.contains(field) && !value) return t('Complete {label} or remove this performance.', { label });
+  if (field.required && performanceHasValues && performance?.contains(field) && !value) {
+    return t('Complete {label} or remove this performance.', { label });
+  }
   if (field.type === 'email' && value && !emailPattern.test(value)) return t('Enter a valid email address, such as name@example.com.');
   if (field.name === 'mobileNumber' || field.name === 'whatsappNumber' || field.name.endsWith('E164')) {
     if (value && (field.name.endsWith('E164') ? !e164Pattern.test(phoneValue(field)) : !/^\d{10}$/.test(value))) {

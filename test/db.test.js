@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import path from 'node:path';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
-import { createDatabase } from '../src/db/index.js';
+import { createDatabase, MIGRATIONS_FOLDER } from '../src/db/index.js';
 import { createHousehold, findActiveByEmail } from '../src/db/repos/households.js';
 import { migratedMemoryDb, migrationsWithExtra, recordingLogger, silentLogger, tempDir, testConfig } from './helpers.js';
 
@@ -80,6 +81,63 @@ describe('migrations', () => {
         'registrations',
       ]),
     );
+  });
+
+  it('Cultural migration preserves existing performance entries and allows optional fields', async () => {
+    const migrationDirectory = tempDir('pongal-pre-cultural-migration-');
+    cpSync(MIGRATIONS_FOLDER, migrationDirectory, { recursive: true });
+    const journalPath = path.join(migrationDirectory, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+    journal.entries.pop();
+    writeFileSync(journalPath, JSON.stringify(journal));
+
+    const database = await createDatabase(testConfig(), silentLogger);
+    open.push(database);
+    await database.migrate(migrationDirectory);
+    const household = await database.db.execute(sql`
+      insert into households (email, name)
+      values ('cultural@example.com', 'Cultural Household')
+      returning id
+    `);
+    const event = await database.db.execute(sql`
+      insert into events (slug, name, timezone, survey_opens_at, survey_closes_at, config_snapshot, config_hash)
+      values ('pongal-2027', 'Pongal 2027', 'America/New_York', now(), now() + interval '1 day', '{}', 'test')
+      returning id
+    `);
+    const registration = await database.db.execute(sql`
+      insert into registrations (event_id, household_id, contact_name, contact_email, contact_mobile_e164, total_cents)
+      values (${event.rows[0].id}, ${household.rows[0].id}, 'Cultural Household', 'cultural@example.com', '+16035550123', 3500)
+      returning id
+    `);
+    const performance = await database.db.execute(sql`
+      insert into registration_performances
+        (registration_id, title, participant_names, participant_count, duration_minutes, compere_introduction)
+      values (${registration.rows[0].id}, 'Family Dance', 'Family group', 2, 5, 'A traditional dance.')
+      returning id
+    `);
+
+    await database.migrate();
+    const preserved = await database.db.execute(sql`
+      select title, participant_names, compere_introduction
+      from registration_performances
+      where id = ${performance.rows[0].id}
+    `);
+    expect(preserved.rows[0]).toEqual({
+      title: 'Family Dance',
+      participant_names: 'Family group',
+      compere_introduction: 'A traditional dance.',
+    });
+    await expect(database.db.execute(sql`
+      update registration_performances
+      set participant_names = null, compere_introduction = null
+      where id = ${performance.rows[0].id}
+    `)).resolves.toBeDefined();
+    const eventColumn = await database.db.execute(sql`
+      select is_nullable
+      from information_schema.columns
+      where table_name = 'events' and column_name = 'cultural_edit_deadline_date'
+    `);
+    expect(eventColumn.rows[0].is_nullable).toBe('YES');
   });
 
   it('Portal token uniqueness and foreign keys', async () => {
