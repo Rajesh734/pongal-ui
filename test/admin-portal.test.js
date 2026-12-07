@@ -141,7 +141,9 @@ describe('organizer portal reports', () => {
     expect(history.at(-1)).toMatchObject({ entityType: 'event', action: 'update', actor: 'organizer@example.com' });
 
     const publicForm = await app.inject('/register');
-    expect(publicForm.body).toContain('Registration is open through January 3, 2027');
+    expect(publicForm.body).toContain('class="registration-deadline__date">January 3, 2027</strong>');
+    const home = await app.inject('/');
+    expect(home.body).toContain('class="registration-deadline__date">January 3, 2027</strong>');
     await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
     const [reseeded] = await database.db.select().from(events).where(eq(events.slug, 'pongal-2027'));
     expect(reseeded.registrationDeadlineDate).toBe('2027-01-03');

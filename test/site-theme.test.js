@@ -80,6 +80,9 @@ describe('Pongal banner', () => {
     expect(statusCode).toBe(200);
     expect(body).toContain('<h1>Pongal 2027</h1>');
     expect(body).toContain('href="/register">Register your household</a>');
+    expect(body).toContain('class="registration-deadline__label">Registration closes on</span>');
+    expect(body).toContain('class="registration-deadline__date">December 27, 2026</strong>');
+    expect(body).toContain('Registration remains open through this date and closes at midnight afterward.');
     expect(body).not.toContain('/s/pongal-2027');
     expect(body).not.toContain('Saturday, Jan 16');
     expect(body).not.toContain('Sunday, Jan 17');

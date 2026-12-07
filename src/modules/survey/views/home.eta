@@ -8,6 +8,11 @@
       <p><%= it.t('The same golden season is celebrated across India: Thai Pongal in Tamil Nadu, Bhogi and Makar Sankranti in the Telugu states, and Makara Sankranti in Karnataka and Kerala. Whatever you call it, come celebrate with us!') %></p>
       <p><%= it.t('Register once for your household and add the family members who will attend.') %></p>
       <a class="button primary" href="/register"><%= it.t('Register your household') %></a>
+      <div class="registration-deadline <%= it.registrationClosed ? 'registration-deadline--closed' : '' %>" role="status">
+        <span class="registration-deadline__label"><%= it.t(it.registrationClosed ? 'Registration closed on' : 'Registration closes on') %></span>
+        <strong class="registration-deadline__date"><%= it.registrationDeadlineLabel %></strong>
+        <span><%= it.t(it.registrationClosed ? 'Online registration is closed.' : 'Registration remains open through this date and closes at midnight afterward.') %></span>
+      </div>
 
       <h2><%= it.t('Event Agenda') %></h2>
       <div class="event-facts">

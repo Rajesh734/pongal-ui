@@ -175,6 +175,10 @@ describe('language selection', () => {
     expect(home.body).toContain(translate('Street address'));
     expect(home.body).toContain(translate('Landmark'));
     expect(home.body).toContain(translate('Open in Google Maps'));
+    expect(home.body).toContain(translate('Registration closes on'));
+    expect(home.body).toContain(translate('Registration remains open through this date and closes at midnight afterward.'));
+    expect(registration.body).toContain(translate('Registration closes on'));
+    expect(registration.body).toContain(translate('Registration remains open through this date and closes at midnight afterward.'));
     expect(registration.body).toContain(translate('Recommended: Sign up or sign in first to track your registration status and view event updates.'));
     expect(registration.body).toContain(translate('Sign up'));
     expect(registration.body).toContain(translate('Sign in'));
@@ -290,7 +294,7 @@ describe('localized survey, emails and organizer pages', () => {
     expect(malayalam.text).toContain(CATALOGS.ml['Use this one-time link to verify your household account:']);
     expect(editLinkEmail({ eventName: 'Pongal 2027', link: 'https://example.org/e', closesText: 'Tue', t }).subject).toBe(CATALOGS.ml['Your {event} survey link'].replace('{event}', 'Pongal 2027'));
     expect(verificationEmail({ link: 'https://example.org/v/1' }).subject).toBe('Verify your Pongal family account');
-    expect(registrationAccessEmail({ eventName: 'Pongal 2027', link: 'https://example.org/r' }).subject).toBe('Pongal 2027 registration access');
+    expect(registrationAccessEmail({ eventName: 'Pongal 2027', link: 'https://example.org/r' }).subject).toBe('Pongal 2027 registration received');
   });
 
   it('keeps organizer pages in English and without the language bar', async () => {

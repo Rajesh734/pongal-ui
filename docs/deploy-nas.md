@@ -101,7 +101,7 @@ TURNSTILE_SITE_KEY=<public site key from Cloudflare Turnstile>
 SMTP_HOST=<smtp host>
 SMTP_PORT=587
 SMTP_USER=<smtp user>
-SMTP_FROM="Pongal 2027 <no-reply@example.org>"
+REGISTRATION_NOTIFICATION_EMAIL=<optional organizer address; defaults to SMTP_USER>
 CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com
 CF_ACCESS_AUD=<Access application AUD tag>
 ```
@@ -110,7 +110,8 @@ The prod database is `samugam` with login `samugam_app`. Do not point non-prod a
 
 Compose mounts that secret as `/run/secrets/database_password`; it passes `DATABASE_PASSWORD_FILE` to the app, not the password itself. The app expects separate `DATABASE_*` settings, not the `DATABASE_URL` shown in the original Step 10 example. Keep the existing repository Drizzle configuration and `drizzle/` migrations. Migrations run at app startup; there is no `npm run seed` command.
 
-Leave the SMTP values empty (and `secrets/smtp_pass` empty) to run without email: guest registrations still show their access link on screen, but manual household signup and email verification are unavailable. Email is sent only when `SMTP_HOST`, `SMTP_USER`, `SMTP_FROM`, and `SMTP_PASS` are configured.
+Leave the SMTP values empty (and `secrets/smtp_pass` empty) to run without email: guest registrations still show their access link on screen, but manual household signup and email verification are unavailable. Email is sent only when `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASS` are configured. The visible sender is always `Eastcoast Tamil Community <SMTP_USER>`.
+New registrations and payment declarations send organizer review alerts to `REGISTRATION_NOTIFICATION_EMAIL`; if it is unset, alerts go to `SMTP_USER`. When using a separate address, add it to the Cloudflare Access allow policy for `/admin`.
 
 ### Google sign-in setup
 
@@ -141,12 +142,13 @@ The site can send household verification links and registration confirmation lin
    SMTP_HOST=smtp.gmail.com
    SMTP_PORT=587
    SMTP_USER=<the gmail address>
-   SMTP_FROM="Pongal 2027 <the gmail address>"
+   # Optional: defaults to SMTP_USER; use an address authorized for /admin
+   REGISTRATION_NOTIFICATION_EMAIL=<organizer email>
    ```
 
 5. Restart: `IMAGE_TAG=$(cat .deployed-tag) docker compose up -d --force-recreate`. Sign up with an email you can access and confirm the one-time verification link arrives. Guest registrations also send their private access link by email.
 
-To try it locally first, set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER`, `SMTP_FROM`, and `SMTP_PASS` in the ignored `.env` file, then restart with `npm run dev`. Never commit the app password.
+To try it locally first, set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER`, and `SMTP_PASS` in the ignored `.env` file, then restart with `npm run dev`. The sender address is taken from `SMTP_USER`. Never commit the app password.
 
 If sending fails the response is still saved; the log shows `Edit-link email failed` with the SMTP response code only. To stop emails, revoke the app password in the Google Account (and empty `secrets/smtp_pass`).
 

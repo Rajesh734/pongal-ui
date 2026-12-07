@@ -7,11 +7,18 @@ Lets a household register its family for a Pongal event, submit cultural and vol
 ## Requirements
 
 ### Requirement: Guest and household registration
-The system SHALL allow a household to submit a registration as a guest or while signed in. Every new registration MUST send a secure link to retrieve the registration and payment status to the registration email when email delivery is configured.
+The system SHALL allow a household to submit a registration as a guest or while signed in. Every new registration MUST send a secure link to retrieve the registration and payment status to the registration email when email delivery is configured. The post-registration confirmation page MUST tell registrants to check their spam or junk folder if they do not see a successfully sent email in their inbox. If email delivery fails or is unavailable, the page MUST explain that without implying an email was sent, while keeping registration details accessible. The system MUST also send an organizer review alert to `REGISTRATION_NOTIFICATION_EMAIL`, defaulting to `SMTP_USER`, when email delivery is configured.
 
 #### Scenario: Guest registration is saved
 - **WHEN** a guest submits a valid household registration
 - **THEN** the system saves it as payment pending, sends a secure access link, and displays "Your registration is saved. Payment is pending."
+- **AND** sends the organizer an email containing the contact, amount due, and a link to pending payments
+
+#### Scenario: Registration email delivery guidance
+- **WHEN** a guest submits a valid registration and the confirmation email is sent
+- **THEN** the confirmation page states the email address it was sent to and asks the registrant to check the spam or junk folder if it is not in the inbox
+- **WHEN** email delivery fails or is unavailable
+- **THEN** the confirmation page says the email could not be sent and keeps the saved registration details accessible
 
 #### Scenario: Signed-in household registers
 - **WHEN** a signed-in household submits a valid registration
@@ -22,12 +29,17 @@ The system SHALL allow a household to submit a registration as a guest or while 
 - **THEN** the system reveals no registration details and displays "This registration link is no longer valid."
 
 ### Requirement: Registration deadline is enforced
-The system SHALL accept new registrations through the event's configured deadline date and SHALL close new registrations at 12:00 AM on the following calendar day in the event timezone. The current deadline MUST be displayed on the registration page, and requests submitted after the cutoff MUST NOT create registrations.
+The system SHALL accept new registrations through the event's configured deadline date and SHALL close new registrations at 12:00 AM on the following calendar day in the event timezone. The current deadline MUST be clearly highlighted on both the registration and home pages, and requests submitted after the cutoff MUST NOT create registrations.
 
 #### Scenario: Registration is open through the deadline date
 - **GIVEN** the deadline is December 27, 2026 in `America/New_York`
 - **WHEN** a household submits a valid registration before December 28 at 12:00 AM Eastern
 - **THEN** the registration is accepted and the page states that registration closes at midnight after December 27
+
+#### Scenario: Deadline is highlighted on the home page
+- **GIVEN** the active deadline is December 27, 2026
+- **WHEN** a visitor opens the home page
+- **THEN** a prominent deadline callout states that registration closes on December 27, 2026
 
 #### Scenario: Registration closes at the following midnight
 - **GIVEN** the deadline is December 27, 2026 in `America/New_York`
@@ -151,6 +163,7 @@ The system SHALL show the total and Zelle payment instructions after registratio
 #### Scenario: Guest reports that payment was sent
 - **WHEN** a guest submits the payer name, payment reference, and "I sent this payment" declaration
 - **THEN** the registration remains payment pending, confirms the payment was marked as sent, says not to pay again, and explains that an organizer must verify it before the QR code is completed
+- **AND** the organizer receives an email with the payer name, payment reference, amount due, and a link to pending payments
 
 #### Scenario: Guest chooses to pay later
 - **WHEN** a guest saves the registration without declaring payment sent

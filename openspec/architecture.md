@@ -53,7 +53,7 @@ Admin routes live under `/admin` and require a valid Cloudflare Access JWT (`Cf-
 `config/events/<slug>.yaml` defines days, survey options and weights, registration deadline default, prices, performance limits, Zelle phone and volunteer roles. Startup validates it with Zod and upserts the event by slug, storing a snapshot and a hash so history is written only when something changed. The active `registration_deadline_date` is stored separately so an organizer's admin update survives restarts and config reseeding. Option codes never change; labels may.
 
 ## Email
-Nodemailer over SMTP, optional (enabled when `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` are set; `SMTP_PORT` defaults to 587). Three emails: survey edit link, account verification, registration access link. Each is written in the visitor's language and limited to 3 per recipient per hour.
+Nodemailer over SMTP, optional (enabled when `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` are set; `SMTP_PORT` defaults to 587). The From address uses the authenticated `SMTP_USER`. User emails include plain-text and HTML bodies and are limited to 3 per recipient per hour. Organizer registration and payment-review alerts go to `REGISTRATION_NOTIFICATION_EMAIL`, defaulting to `SMTP_USER`.
 
 ## Build and deploy
 - `Dockerfile`: `node:26-alpine`, `npm ci --omit=dev`, user `node` (uid 1000), health check on `/healthz`.

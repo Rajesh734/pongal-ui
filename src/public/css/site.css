@@ -54,7 +54,10 @@ h2 { font-size: 1.125rem; margin: 1.25rem 0 0.5rem; color: var(--maroon); }
 .card.registration-card { max-width: 50rem; margin-inline: auto; }
 .registration-card form { max-width: 44rem; margin-inline: auto; }
 .registration-recommendation { margin: 1rem auto; padding: 1rem; border: 2px solid #d5a62e; border-left-width: 6px; border-radius: 0.625rem; background: var(--turmeric-soft); }
-.registration-deadline { margin: 1rem 0; padding: 0.75rem 1rem; border-left: 4px solid var(--marigold); border-radius: 0.25rem; background: var(--turmeric-soft); font-weight: 700; }
+.registration-deadline { display: grid; gap: 0.2rem; margin: 1rem 0; padding: 1rem 1.25rem; border: 2px solid var(--marigold); border-left-width: 8px; border-radius: 0.625rem; background: var(--turmeric-soft); color: var(--maroon); font-weight: 700; }
+.registration-deadline__label { font-size: 0.8125rem; letter-spacing: 0.05em; text-transform: uppercase; }
+.registration-deadline__date { font-size: 1.375rem; line-height: 1.25; }
+.registration-deadline--closed { border-color: #9c2f25; background: #fae7e4; color: #721c24; }
 .registration-recommendation h2 { margin: 0 0 0.75rem; font-size: 1.125rem; }
 .registration-recommendation__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .registration-history { margin: 1rem 0 0; padding: 1rem; border: 1px solid #ecd9a8; border-left: 5px solid var(--marigold); border-radius: 0.625rem; background: #fff; }

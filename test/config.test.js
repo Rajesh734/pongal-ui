@@ -66,6 +66,12 @@ describe('config', () => {
     expect(() => loadConfig({ ...BASE, APP_BASE_URL: 'ftp://portal.example.org' })).toThrow('Invalid setting APP_BASE_URL');
   });
 
+  it('validates the optional organizer notification address', () => {
+    expect(loadConfig({ ...BASE, REGISTRATION_NOTIFICATION_EMAIL: 'organizer@example.org' }).REGISTRATION_NOTIFICATION_EMAIL)
+      .toBe('organizer@example.org');
+    expect(() => loadConfig({ ...BASE, REGISTRATION_NOTIFICATION_EMAIL: 'not-an-email' })).toThrow('Invalid setting REGISTRATION_NOTIFICATION_EMAIL');
+  });
+
   it('applies defaults', () => {
     const config = loadConfig(BASE);
     expect(config.PORT).toBe(3000);

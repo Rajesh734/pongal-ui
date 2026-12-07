@@ -1,10 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createMailer, editLinkEmail, registrationAccessEmail, verificationEmail } from '../src/modules/survey/mailer.js';
+import {
+  createMailer,
+  editLinkEmail,
+  registrationAccessEmail,
+  registrationConfirmedEmail,
+  registrationReviewNotificationEmail,
+  verificationEmail,
+} from '../src/modules/survey/mailer.js';
 import { validForm } from './helpers.js';
 import { translatorFor } from '../src/shared/i18n/index.js';
 import { surveyApp, TOKEN_PATH } from './survey-app.js';
 
-const SMTP = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: 587, SMTP_USER: 'site@example.org', SMTP_PASS: 'app-password', SMTP_FROM: 'Pongal <site@example.org>' };
+const SMTP = { SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: 587, SMTP_USER: 'site@example.org', SMTP_PASS: 'app-password' };
 
 let ctx;
 afterEach(async () => {
@@ -37,9 +44,10 @@ async function appWithMailer({ transport, clock = { ms: Date.parse('2026-11-21T0
 }
 
 describe('edit-link email', () => {
-  it('only creates a transport when every SMTP setting is present', () => {
+  it('only creates a transport when the SMTP host, authenticated user, and password are present', () => {
     expect(createMailer({}, { logger: captureLogger() })).toBeNull();
     expect(createMailer({ ...SMTP, SMTP_PASS: undefined }, { logger: captureLogger() })).toBeNull();
+    expect(createMailer({ ...SMTP, SMTP_USER: undefined }, { logger: captureLogger() })).toBeNull();
     expect(createMailer(SMTP, { logger: captureLogger() })).not.toBeNull();
   });
 
@@ -51,6 +59,7 @@ describe('edit-link email', () => {
     expect(transport.sent).toHaveLength(1);
     const [mail] = transport.sent;
     expect(mail.to).toBe('priya@example.com');
+    expect(mail.from).toEqual({ name: 'Eastcoast Tamil Community', address: SMTP.SMTP_USER });
     expect(mail.subject).toBe('Your Pongal 2027 survey link');
     const token = res.headers.location.match(TOKEN_PATH)[1];
     for (const body of [mail.text, mail.html]) {
@@ -154,9 +163,11 @@ describe('registration access email', () => {
     const link = 'https://portal.example.org/register/access/opaque-token';
     await expect(mailer.sendRegistrationAccessEmail({ to: 'priya@example.com', eventName: 'Pongal 2027', link })).resolves.toBe(true);
     expect(transport.sent[0].to).toBe('priya@example.com');
-    expect(transport.sent[0].subject).toBe('Pongal 2027 registration access');
+    expect(transport.sent[0].subject).toBe('Pongal 2027 registration received');
     expect(transport.sent[0].text).toContain(link);
     expect(transport.sent[0].text).toContain('Keep this link private.');
+    expect(transport.sent[0].text).toContain('43 High St, Somersworth, NH 03878');
+    expect(transport.sent[0].html).toContain('43 High St, Somersworth, NH 03878');
     expect(transport.sent[0].text).not.toContain('attendee');
   });
 
@@ -166,17 +177,94 @@ describe('registration access email', () => {
     const link = 'https://portal.example.org/account/registrations';
     await expect(mailer.sendRegistrationConfirmedEmail({ to: 'priya@example.com', eventName: 'Pongal 2027', name: 'Priya', link, passToken: 'opaque-pass-token' })).resolves.toBe(true);
     const [message] = transport.sent;
-    expect(message.subject).toBe('Pongal 2027: you are confirmed!');
+    expect(message.subject).toBe('Pongal 2027 payment confirmed');
     expect(message.html).toContain(`href="${link}"`);
-    expect(message.html).toContain('Eastcoast Tamil Community, Dover, NH');
+    expect(message.html).toContain('Eastcoast Tamil Community');
+    expect(message.html).toContain('1899 Ballroom &#38; Function Hall');
+    expect(message.text).toContain('1899 Ballroom & Function Hall');
+    expect(message.html).toContain('43 High St, Somersworth, NH 03878');
+    expect(message.text).toContain('43 High St, Somersworth, NH 03878');
+    expect(message.text).toContain('Your payment for Pongal 2027 has been confirmed.');
+    expect(message.subject).not.toContain('!');
+    expect(message.text.toLowerCase()).not.toContain('noreply');
+    expect(message.html.toLowerCase()).not.toContain('noreply');
+    expect((message.html.match(/<a\b/g) ?? [])).toHaveLength(1);
     expect(message.attachments[0].cid).toBe('community-logo');
     expect(message.attachments[1]).toMatchObject({ cid: 'entry-qr-code', contentType: 'image/png' });
     expect(message.html).toContain('cid:entry-qr-code');
   });
 
+  it('includes plain-text and HTML alternatives in every email builder', () => {
+    const messages = [
+      editLinkEmail({ eventName: 'Pongal 2027', link: 'https://example.org/edit', closesText: 'Sunday' }),
+      verificationEmail({ link: 'https://example.org/verify' }),
+      registrationAccessEmail({ eventName: 'Pongal 2027', name: 'Priya', link: 'https://example.org/access' }),
+      registrationConfirmedEmail({ eventName: 'Pongal 2027', name: 'Priya', link: 'https://example.org/registration' }),
+      registrationReviewNotificationEmail({
+        eventName: 'Pongal 2027',
+        contactName: 'Priya',
+        contactEmail: 'priya@example.org',
+        totalCents: 6000,
+        reviewUrl: 'https://portal.example.org/admin/payments',
+      }),
+    ];
+
+    for (const message of messages) {
+      expect(message.text.trim().length).toBeGreaterThan(0);
+      expect(message.html.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('sends organizer alerts for new registrations and reported payments', async () => {
+    const transport = stubTransport();
+    const mailer = createMailer({
+      ...SMTP,
+      REGISTRATION_NOTIFICATION_EMAIL: 'organizer@example.org',
+    }, { transport, logger: captureLogger() });
+    const base = {
+      eventName: 'Pongal 2027',
+      contactName: 'Priya',
+      contactEmail: 'priya@example.org',
+      totalCents: 6000,
+      reviewUrl: 'https://portal.example.org/admin/payments?event=pongal-2027',
+    };
+
+    await expect(mailer.sendRegistrationReviewNotificationEmail(base)).resolves.toBe(true);
+    await expect(mailer.sendRegistrationReviewNotificationEmail({
+      ...base,
+      payerName: 'Priya Raman',
+      paymentReference: 'ZELLE-12345',
+    })).resolves.toBe(true);
+
+    expect(transport.sent).toHaveLength(2);
+    expect(transport.sent[0]).toMatchObject({
+      to: 'organizer@example.org',
+      subject: 'Pongal 2027 registration submitted for review',
+      from: { name: 'Eastcoast Tamil Community', address: SMTP.SMTP_USER },
+    });
+    expect(transport.sent[0].text).toContain('Amount due: $60.00');
+    expect(transport.sent[0].html).toContain('href="https://portal.example.org/admin/payments?event=pongal-2027"');
+    expect(transport.sent[1].subject).toBe('Pongal 2027 payment submitted for review');
+    expect(transport.sent[1].text).toContain('Payment reference: ZELLE-12345');
+    expect(transport.sent[1].text).toContain('Reported sent; awaiting organizer confirmation.');
+  });
+
+  it('defaults organizer alerts to the authenticated SMTP mailbox', async () => {
+    const transport = stubTransport();
+    const mailer = createMailer(SMTP, { transport, logger: captureLogger() });
+    await mailer.sendRegistrationReviewNotificationEmail({
+      eventName: 'Pongal 2027',
+      contactName: 'Priya',
+      contactEmail: 'priya@example.org',
+      totalCents: 3500,
+      reviewUrl: 'https://portal.example.org/admin/payments?event=pongal-2027',
+    });
+    expect(transport.sent[0].to).toBe(SMTP.SMTP_USER);
+  });
+
   it('translates the registration email', () => {
     const t = translatorFor('ta');
-    expect(registrationAccessEmail({ eventName: 'Pongal 2027', name: 'Priya', link: 'https://x.org/a', t }).text).toContain('வரவேற்கிறோம், Priya');
+    expect(registrationAccessEmail({ eventName: 'Pongal 2027', name: 'Priya', link: 'https://x.org/a', t }).text).toContain('வணக்கம், Priya,');
   });
 
   it('escapes event names in the HTML body', () => {

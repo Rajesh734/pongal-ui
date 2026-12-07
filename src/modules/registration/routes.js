@@ -3,11 +3,11 @@ import QRCode from 'qrcode';
 import { clientIp } from '../../core/abuse.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
 import { googleMapsSearchUrl } from '../../core/site.js';
-import { localToUtc } from '../../core/time.js';
 import { events } from '../../db/schema/index.js';
 import { findHouseholdSession } from '../auth/service.js';
 import { PHONE_COUNTRIES, splitPhoneE164 } from '../../shared/phone-countries.js';
 import { calculateFamilyTotal, summarizeAgeBands } from '../../shared/registration-pricing.js';
+import { formatRegistrationDeadline, registrationDeadlineCloseAt } from '../../shared/registration-deadline.js';
 import { buildRegistrationSchema, normalizeRegistrationInput, validateRegistration } from '../../shared/registration-schema.js';
 import {
   CheckInAccessError,
@@ -43,21 +43,6 @@ function formatAmount(cents) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 }
 
-function deadlineCloseAt(deadline, timezone) {
-  const nextDay = new Date(`${deadline}T00:00:00.000Z`);
-  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-  return localToUtc(`${nextDay.toISOString().slice(0, 10)}T00:00`, timezone);
-}
-
-function formatDeadlineDate(deadline, locale) {
-  return new Intl.DateTimeFormat(locale, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${deadline}T12:00:00.000Z`));
-}
-
 export async function registrationRoutes(app, { db, config, mailer = null, now = () => new Date() } = {}) {
   const submissionLimit = app.rateLimit({
     max: 10,
@@ -85,6 +70,20 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     return event?.configSnapshot?.registration && event.registrationDeadlineDate ? event : null;
   }
 
+  async function notifyOrganizer(event, registration, paymentDetails = {}) {
+    if (!mailer?.sendRegistrationReviewNotificationEmail || !config.APP_BASE_URL) return;
+    const reviewUrl = new URL('/admin/payments', config.APP_BASE_URL);
+    reviewUrl.searchParams.set('event', event.slug);
+    await mailer.sendRegistrationReviewNotificationEmail({
+      eventName: event.name,
+      contactName: registration.contactName,
+      contactEmail: registration.contactEmail,
+      totalCents: registration.totalCents,
+      reviewUrl: reviewUrl.toString(),
+      ...paymentDetails,
+    });
+  }
+
   function renderRegistrationForm(request, reply, event, values, {
     errors = {},
     message = null,
@@ -93,13 +92,13 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     currentTime = now(),
   } = {}) {
     const prices = event.configSnapshot.registration.prices_cents;
-    const closed = currentTime >= deadlineCloseAt(event.registrationDeadlineDate, event.timezone);
+    const closed = currentTime >= registrationDeadlineCloseAt(event.registrationDeadlineDate, event.timezone);
     return reply.code(statusCode).view(`${VIEWS}/form.eta`, {
       title,
       event,
       showAccountRecommendation: !closed && !request.registrationAccount,
       registrationClosed: closed,
-      registrationDeadlineLabel: formatDeadlineDate(event.registrationDeadlineDate, request.locale),
+      registrationDeadlineLabel: formatRegistrationDeadline(event.registrationDeadlineDate, request.locale),
       values,
       prices,
       initialTotalCents: calculateFamilyTotal(values.attendees, prices),
@@ -140,7 +139,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     if (!event) return reply.callNotFound();
     const currentTime = now();
     const values = normalizeRegistrationInput(request.body);
-    if (currentTime >= deadlineCloseAt(event.registrationDeadlineDate, event.timezone)) {
+    if (currentTime >= registrationDeadlineCloseAt(event.registrationDeadlineDate, event.timezone)) {
       return renderRegistrationForm(request, reply, event, values, { statusCode: 410, currentTime });
     }
     const schema = buildRegistrationSchema(event.configSnapshot.registration);
@@ -161,11 +160,20 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
         householdId: request.registrationAccount?.household.id ?? null,
         now: now(),
       });
+      let registrationEmailStatus = 'not-sent';
       if (mailer?.sendRegistrationAccessEmail && config.APP_BASE_URL) {
         const link = new URL(`/register/access/${created.accessToken}`, config.APP_BASE_URL).toString();
-        await mailer.sendRegistrationAccessEmail({ to: created.household.email, eventName: event.name, name: created.household.name, link, t: (key, vars) => request.t(key, vars) });
+        const sent = await mailer.sendRegistrationAccessEmail({
+          to: created.household.email,
+          eventName: event.name,
+          name: created.household.name,
+          link,
+          t: (key, vars) => request.t(key, vars),
+        });
+        registrationEmailStatus = sent ? 'sent' : 'not-sent';
       }
-      return reply.redirect(`/register/access/${created.accessToken}`, 303);
+      await notifyOrganizer(event, created.registration);
+      return reply.redirect(`/register/access/${created.accessToken}?email=${registrationEmailStatus}`, 303);
     } catch (error) {
       if (error instanceof RegistrationConflictError || error instanceof RegistrationOwnershipError) {
         return renderRegistrationForm(request, reply, event, values, {
@@ -202,7 +210,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     return reply.view(`${VIEWS}/account-registrations.eta`, { title: request.t('My Registrations'), rows });
   });
 
-  async function renderAccessStatus(request, reply, token, result, message = null, status = 200) {
+  async function renderAccessStatus(request, reply, token, result, message = null, status = 200, registrationEmailStatus = null) {
     const [event] = await db.select().from(events).where(eq(events.id, result.registration.eventId));
     const qrCodeDataUrl = result.entryPass
       ? await QRCode.toDataURL(result.entryPass, { errorCorrectionLevel: 'M', margin: 2, scale: 6 })
@@ -227,6 +235,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       csrfToken: issueCsrfToken(request, reply, config),
       message: message ? request.t(message) : message,
       messageIsError: status >= 400,
+      registrationEmailStatus,
     });
   }
 
@@ -240,7 +249,8 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       : request.query.updated === '1'
         ? 'Registration updated. Submit payment details again for the new total.'
         : null;
-    return renderAccessStatus(request, reply, request.params.token, result, message);
+    const registrationEmailStatus = ['sent', 'not-sent'].includes(request.query.email) ? request.query.email : null;
+    return renderAccessStatus(request, reply, request.params.token, result, message, 200, registrationEmailStatus);
   });
 
   app.get('/register/edit/:token', async (request, reply) => {
@@ -263,12 +273,20 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       return renderAccessStatus(request, reply, request.params.token, result, 'Please confirm you sent the payment before submitting.', 400);
     }
     try {
-      await declarePaymentSent(db, {
+      const payment = await declarePaymentSent(db, {
         registrationId: result.registration.id,
         payerName: request.body?.payerName,
         zelleReference: request.body?.zelleReference,
         now: now(),
       });
+      if (payment?.declaredAt) {
+        const [event] = await db.select().from(events).where(eq(events.id, result.registration.eventId));
+        if (!event) throw new Error(`Event for registration '${result.registration.id}' is missing.`);
+        await notifyOrganizer(event, result.registration, {
+          payerName: payment.payerName,
+          paymentReference: payment.zelleReference,
+        });
+      }
       return reply.redirect(`/register/access/${request.params.token}?payment=sent`, 303);
     } catch (error) {
       if (error instanceof PaymentDeclarationError) {

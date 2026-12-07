@@ -25,6 +25,7 @@ const QR_KEY = Buffer.alloc(32, 29).toString('base64');
 let app;
 let database;
 let emails;
+let organizerEmails;
 
 afterEach(async () => {
   await app?.close();
@@ -32,6 +33,7 @@ afterEach(async () => {
   app = undefined;
   database = undefined;
   emails = undefined;
+  organizerEmails = undefined;
 });
 
 it('accepts registrations through the deadline and closes at midnight on the following day', async () => {
@@ -40,6 +42,8 @@ it('accepts registrations through the deadline and closes at midnight on the fol
   const form = await app.inject('/register');
   expect(form.statusCode).toBe(200);
   expect(form.body).toContain('<form id="registration-form"');
+  expect(form.body).toContain('class="registration-deadline__label">Registration closes on</span>');
+  expect(form.body).toContain('class="registration-deadline__date">December 27, 2026</strong>');
 
   const accepted = await app.inject({
     method: 'POST',
@@ -51,7 +55,9 @@ it('accepts registrations through the deadline and closes at midnight on the fol
   currentTime = new Date('2026-12-28T05:00:00.000Z');
   const closed = await app.inject('/register');
   expect(closed.statusCode).toBe(200);
-  expect(closed.body).toContain('Online registration is closed. The deadline was December 27, 2026.');
+  expect(closed.body).toContain('class="registration-deadline__label">Registration closed on</span>');
+  expect(closed.body).toContain('class="registration-deadline__date">December 27, 2026</strong>');
+  expect(closed.body).toContain('Online registration is closed.');
   expect(closed.body).not.toContain('<form id="registration-form"');
 
   const rejected = await app.inject({
@@ -67,16 +73,24 @@ it('accepts registrations through the deadline and closes at midnight on the fol
   expect(await database.db.select().from(registrations)).toHaveLength(1);
 });
 
-async function setup({ now = () => new Date('2026-12-15T17:00:00.000Z') } = {}) {
+async function setup({
+  now = () => new Date('2026-12-15T17:00:00.000Z'),
+  registrationEmailResult = true,
+} = {}) {
   database = await migratedMemoryDb();
   await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
   emails = [];
+  organizerEmails = [];
   app = await buildApp(testConfig({ APP_BASE_URL, QR_PASS_ENCRYPTION_KEY: QR_KEY }), {
     database,
     now,
     mailer: {
       sendRegistrationAccessEmail: async (message) => {
         emails.push(message);
+        return registrationEmailResult;
+      },
+      sendRegistrationReviewNotificationEmail: async (message) => {
+        organizerEmails.push(message);
         return true;
       },
     },
@@ -129,6 +143,7 @@ describe('registration routes', () => {
     const ta = await app.inject({ url: created.headers.location, headers: { cookie: 'pongal_lang=ta' } });
     expect(ta.body).toContain('<html lang="ta">');
     expect(ta.body).toContain('உங்கள் பதிவு சேமிக்கப்பட்டது. பணம் நிலுவையில் உள்ளது.');
+    expect(ta.body).toContain('ஸ்பாம் அல்லது ஜங்க் கோப்புறையைப் பார்க்கவும்.');
     expect(ta.body).toContain('2 கலைஞர்கள், 5 நிமிடங்கள்');
     expect(ta.body).toContain('Kolattam');
     expect(ta.body).toContain('ஒரு பாரம்பரிய நடனம் - a traditional dance.');
@@ -188,7 +203,8 @@ describe('registration routes', () => {
     const form = await app.inject('/register');
     expect(form.statusCode).toBe(200);
     expect(form.body).toContain('Register for Pongal 2027');
-    expect(form.body).toContain('Registration is open through December 27, 2026 and closes at midnight after that date.');
+    expect(form.body).toContain('class="registration-deadline__date">December 27, 2026</strong>');
+    expect(form.body).toContain('Registration remains open through this date and closes at midnight afterward.');
     expect(form.body).toContain('11+ (adult primary contact) - $35');
     expect(form.body).toContain('<input type="hidden" name="attendeeAgeBand" value="11_plus">');
     expect(form.body).toContain('5-10 - $25');
@@ -216,15 +232,25 @@ describe('registration routes', () => {
       })),
     });
     expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toMatch(/^\/register\/access\/[A-Za-z0-9_-]{43}$/);
+    expect(response.headers.location).toMatch(/^\/register\/access\/[A-Za-z0-9_-]{43}\?email=sent$/);
     expect(emails).toHaveLength(1);
     expect(emails[0].to).toBe('priya@example.com');
-    expect(emails[0].link).toContain(response.headers.location);
+    expect(emails[0].link).toContain(response.headers.location.split('?')[0]);
+    expect(organizerEmails).toHaveLength(1);
+    expect(organizerEmails[0]).toMatchObject({
+      eventName: 'Pongal 2027',
+      contactName: 'Priya',
+      contactEmail: 'priya@example.com',
+      totalCents: 6000,
+      reviewUrl: 'https://portal.example.org/admin/payments?event=pongal-2027',
+    });
 
-    const accessToken = response.headers.location.split('/').at(-1);
+    const accessToken = response.headers.location.match(/^\/register\/access\/([A-Za-z0-9_-]{43})\?email=sent$/)?.[1];
     const status = await app.inject(response.headers.location);
     expect(status.statusCode).toBe(200);
     expect(status.body).toContain('Your registration is saved. Payment is pending.');
+    expect(status.body).toContain('We sent your registration details to priya@example.com.');
+    expect(status.body).toContain('please check your spam or junk folder.');
     expect(status.body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
     expect(status.body).toContain('43 High St, Somersworth, NH 03878');
     expect(status.body).toContain('Located near Somersworth City Hall on High Street');
@@ -264,6 +290,11 @@ describe('registration routes', () => {
     });
     expect(declaration.statusCode).toBe(303);
     expect(declaration.headers.location).toBe(`/register/access/${accessToken}?payment=sent`);
+    expect(organizerEmails).toHaveLength(2);
+    expect(organizerEmails[1]).toMatchObject({
+      payerName: 'Priya Raman',
+      paymentReference: 'ZELLE-12345',
+    });
     const declaredPage = await app.inject(declaration.headers.location);
     expect(declaredPage.body).toContain('Payment marked as sent. Do not pay again. An organizer will confirm the payment, then your registration status and QR code will be completed.');
     expect(declaredPage.body).toContain('+16039700000');
@@ -320,7 +351,23 @@ describe('registration routes', () => {
     expect(await database.db.select().from(households)).toHaveLength(1);
     expect(emails).toHaveLength(1);
     expect(emails[0].to).toBe('priya@example.com');
-    expect(emails[0].link).toContain(response.headers.location);
+    expect(emails[0].link).toContain(response.headers.location.split('?')[0]);
+  });
+
+  it('explains when the registration email could not be sent', async () => {
+    await setup({ registrationEmailResult: false });
+    const form = await app.inject('/register');
+    const response = await app.inject({
+      method: 'POST',
+      url: '/register',
+      ...csrfForm(form, registrationPayload()),
+    });
+
+    expect(response.statusCode).toBe(303);
+    const status = await app.inject(response.headers.location);
+    expect(status.body).toContain('We could not send the registration email.');
+    expect(status.body).toContain('Your registration details are available on this page.');
+    expect(status.body).not.toContain('please check your spam or junk folder.');
   });
 
   it('My Registrations is private and shows a QR only for confirmed registrations', async () => {

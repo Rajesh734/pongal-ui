@@ -3,6 +3,7 @@ import { clientIp, turnstileEnabled, verifyTurnstile } from '../../core/abuse.js
 import { googleMapsSearchUrl } from '../../core/site.js';
 import { surveyState } from '../../core/survey-state.js';
 import { formatLongInZone } from '../../core/time.js';
+import { formatRegistrationDeadline, registrationDeadlineCloseAt } from '../../shared/registration-deadline.js';
 import { createMessages, messages } from '../../shared/survey-messages.js';
 import { buildSurveySchema, headcountKey, likelihoodKey, validateSurvey } from '../../shared/survey-schema.js';
 import { findActiveByTokenHash, findEventBySlug, listEvents, loadAnswers } from './repo.js';
@@ -192,11 +193,14 @@ export async function surveyRoutes(app, { db, config, now = () => new Date(), fe
     const event = candidates.find((candidate) => candidate.slug === 'pongal-2027' && candidate.configSnapshot?.registration);
     if (!event) return reply.callNotFound();
     const venue = event.configSnapshot.venue;
+    const registrationClosed = now() >= registrationDeadlineCloseAt(event.registrationDeadlineDate, event.timezone);
     return reply.view(`${VIEWS}/home.eta`, {
       title: request.t('Home'),
       event,
       venue,
       googleMapsUrl: googleMapsSearchUrl(venue.address),
+      registrationClosed,
+      registrationDeadlineLabel: formatRegistrationDeadline(event.registrationDeadlineDate, request.locale),
     });
   });
 

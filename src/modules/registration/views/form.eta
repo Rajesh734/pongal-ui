@@ -13,9 +13,17 @@
 <% } %>
       <p><%= t('Register your household for {event}. Payment is completed separately by Zelle.', { event: it.event.name }) %></p>
 <% if (it.registrationClosed) { %>
-      <p class="notice" role="status"><%= t('Online registration is closed. The deadline was {date}.', { date: it.registrationDeadlineLabel }) %></p>
+      <div class="registration-deadline registration-deadline--closed" role="status">
+        <span class="registration-deadline__label"><%= t('Registration closed on') %></span>
+        <strong class="registration-deadline__date"><%= it.registrationDeadlineLabel %></strong>
+        <span><%= t('Online registration is closed.') %></span>
+      </div>
 <% } else { %>
-      <p class="registration-deadline" role="status"><%= t('Registration is open through {date} and closes at midnight after that date.', { date: it.registrationDeadlineLabel }) %></p>
+      <div class="registration-deadline" role="status">
+        <span class="registration-deadline__label"><%= t('Registration closes on') %></span>
+        <strong class="registration-deadline__date"><%= it.registrationDeadlineLabel %></strong>
+        <span><%= t('Registration remains open through this date and closes at midnight afterward.') %></span>
+      </div>
 <% if (it.showAccountRecommendation) { %>
       <aside class="registration-recommendation">
         <h2><%= t('Recommended: Sign up or sign in first to track your registration status and view event updates.') %></h2>

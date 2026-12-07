@@ -19,7 +19,8 @@ Source of truth: `src/config.js` (Zod). Startup fails with a clear message if a 
 | `QR_PASS_ENCRYPTION_KEY` | production only | yes | base64 of exactly 32 bytes (`openssl rand -base64 32`) | AES-256-GCM key for entry-pass tokens |
 | `TURNSTILE_SITE_KEY` | no | no | text | Cloudflare Turnstile widget key; widget is omitted when unset |
 | `TURNSTILE_SECRET` | no | yes | text | Turnstile server verification |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM`, `SMTP_PASS` | no | `SMTP_PASS` only | port 1-65535, default 587 | Email is enabled only when host, user, password and from are set; the port is optional |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | no | `SMTP_PASS` only | port 1-65535, default 587 | Email is enabled only when host, authenticated user, and password are set; the From address uses `SMTP_USER` |
+| `REGISTRATION_NOTIFICATION_EMAIL` | no | no | email | Organizer registration and payment-review alerts; defaults to `SMTP_USER` |
 | `GOOGLE_CLIENT_ID` | no | no | text | Google sign-in; button hidden when unset |
 | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | production admin | no | text | Verify the Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`) for `/admin` |
 | `ADMIN_DEV_EMAIL` | no | no | email; only when `NODE_ENV=development` | Opens `/admin` on localhost without Access |

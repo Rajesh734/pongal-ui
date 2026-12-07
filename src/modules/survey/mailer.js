@@ -9,7 +9,7 @@ const LIMIT_PER_HOUR = 3;
 const HOUR_MS = 60 * 60 * 1000;
 
 export function smtpConfigured(config) {
-  return Boolean(config.SMTP_HOST && config.SMTP_USER && config.SMTP_PASS && config.SMTP_FROM);
+  return Boolean(config.SMTP_HOST && config.SMTP_USER && config.SMTP_PASS);
 }
 
 function createTransport(config) {
@@ -62,44 +62,89 @@ export function verificationEmail({ link, t = format }) {
 export function registrationAccessEmail({ eventName, name, link, t = format }) {
   const message = brandedEmail({
     t,
-    greeting: t('Welcome, {name}!', { name }),
+    greeting: t('Hello, {name},', { name }),
     paragraphs: [
-      t('Thank you for registering your family for {event}. We are delighted to welcome you and look forward to celebrating with you!', { event: eventName }),
-      t('Your registration is saved. Use your private link below to review its status and payment instructions.'),
+      t('We received your household registration for {event}.', { event: eventName }),
+      t('Use the link below to review your registration and payment instructions.'),
     ],
-    highlight: t('After successful payment and organizer confirmation, you will receive the QR code for your entry.'),
+    highlight: t('Your registration is saved. After the organizers confirm your payment, your entry QR code will be available in your household account.'),
     link,
-    linkText: t('View my registration and payment instructions'),
+    linkText: t('View registration and payment instructions'),
     note: t('Keep this link private. If you did not submit this registration, contact the organizers.'),
   });
-  return { subject: t('{event} registration access', { event: eventName }), ...message };
+  return { subject: t('{event} registration received', { event: eventName }), ...message };
 }
 
 export function registrationConfirmedEmail({ eventName, name, link, qrPng, t = format }) {
   const message = brandedEmail({
     t,
-    greeting: t('Welcome, {name}!', { name }),
+    greeting: t('Hello, {name},', { name }),
     paragraphs: [
-      t('Wonderful news! Your payment is confirmed and your family is officially part of {event}.', { event: eventName }),
-      t('You are an important part of our Eastcoast Tamil family, and the celebration would not be the same without you. Get ready for tradition, music, delicious food and a joyful day with friends and neighbors!'),
+      t('Your payment for {event} has been confirmed. Your household registration is complete.', { event: eventName }),
+      t('Your entry QR code is shown below. Please present it at the entrance.'),
     ],
-    highlight: t('Your entry QR code is ready and shown below. Show it at the entrance; you can also find it anytime in your household account.'),
+    highlight: t('Your entry QR code is ready.'),
     qrPng,
     link,
-    linkText: t('View my entry QR code'),
-    note: t('We cannot wait to celebrate with you!'),
+    linkText: t('View registration and entry QR code'),
+    note: t('Contact the organizers if you need help.'),
   });
-  return { subject: t('{event}: you are confirmed!', { event: eventName }), ...message };
+  return { subject: t('{event} payment confirmed', { event: eventName }), ...message };
 }
 
-const SIGNATURE = 'Eastcoast Tamil Community, Dover, NH';
+export function registrationReviewNotificationEmail({
+  eventName,
+  contactName,
+  contactEmail,
+  totalCents,
+  reviewUrl,
+  payerName,
+  paymentReference,
+}) {
+  const paymentSubmitted = Boolean(payerName || paymentReference);
+  const subject = paymentSubmitted
+    ? `${eventName} payment submitted for review`
+    : `${eventName} registration submitted for review`;
+  const introduction = paymentSubmitted
+    ? `A household has reported a payment for ${eventName}. Review it before confirming payment.`
+    : `A new household registration for ${eventName} is awaiting payment.`;
+  const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(totalCents / 100);
+  const details = [
+    ['Primary contact', contactName],
+    ['Contact email', contactEmail],
+    ['Amount due', amount],
+    ...(paymentSubmitted ? [['Name on payment', payerName], ['Payment reference', paymentReference]] : []),
+    ['Payment status', paymentSubmitted ? 'Reported sent; awaiting organizer confirmation.' : 'Pending.'],
+  ];
+  const text = [
+    introduction,
+    ...details.map(([label, value]) => `${label}: ${value}`),
+    `Review pending payments: ${reviewUrl}`,
+  ].join('\n\n');
+  const html = `<!doctype html>
+<html><body style="font-family:Arial,Helvetica,sans-serif;color:#3b2a1a">
+<p>${escapeHtml(introduction)}</p>
+<ul>${details.map(([label, value]) => `<li><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</li>`).join('\n')}</ul>
+<p><a href="${escapeHtml(reviewUrl)}">Review pending payments</a></p>
+</body></html>`;
+  return { subject, text, html };
+}
+
+const SIGNATURE = 'Eastcoast Tamil Community';
+const VENUE_FOOTER = [
+  'Pongal 2027',
+  '1899 Ballroom & Function Hall',
+  '43 High St, Somersworth, NH 03878',
+  'Located near Somersworth City Hall on High Street',
+];
 const LOGO_CID = 'community-logo';
 const QR_CID = 'entry-qr-code';
 const LOGO_PATH = fileURLToPath(new URL('../../public/img/logo-email.png', import.meta.url));
 
 function brandedEmail({ t, greeting, paragraphs, highlight, qrPng, link, linkText, note }) {
   const closing = t('With warm regards,');
-  const text = [greeting, ...paragraphs, highlight, `${linkText}: ${link}`, note, `${closing}\n${SIGNATURE}`].join('\n\n');
+  const footer = [SIGNATURE, ...VENUE_FOOTER].join('\n');
+  const text = [greeting, ...paragraphs, highlight, `${linkText}: ${link}`, note, closing, footer].join('\n\n');
   const p = (s) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#3b2a1a">${escapeHtml(s)}</p>`;
   const html = `<!doctype html>
 <html><body style="margin:0;padding:0;background:#fdf3e1;font-family:Arial,Helvetica,sans-serif">
@@ -118,7 +163,9 @@ ${qrPng ? `<p style="margin:0 0 20px;text-align:center"><img src="cid:${QR_CID}"
 <tr><td style="padding:0 32px 28px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="padding-right:14px"><img src="cid:${LOGO_CID}" alt="Eastcoast Tamil Community" width="26" height="56" style="display:block;width:26px;height:56px"></td>
 <td style="font-size:18px;font-weight:bold;color:#6d1b1b">${escapeHtml(SIGNATURE)}</td>
-</tr></table></td></tr>
+</tr></table>
+<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:#6b5a48">${VENUE_FOOTER.map(escapeHtml).join('<br>')}</p>
+</td></tr>
 </table></td></tr></table></body></html>`;
   const attachments = [{ filename: 'logo.png', path: LOGO_PATH, cid: LOGO_CID }];
   if (qrPng) attachments.push({ filename: 'entry-qr-code.png', content: qrPng, contentType: 'image/png', cid: QR_CID });
@@ -134,17 +181,21 @@ export function createMailer(config, { transport, now = () => Date.now(), logger
   const smtp = transport ?? createTransport(config);
   const sent = new Map();
 
-  async function send(to, message, label) {
+  async function send(to, message, label, { recipientLimit = true } = {}) {
       const at = now();
-      const recent = (sent.get(to) ?? []).filter((t) => at - t < HOUR_MS);
-      if (recent.length >= LIMIT_PER_HOUR) {
+      const recent = recipientLimit ? (sent.get(to) ?? []).filter((t) => at - t < HOUR_MS) : [];
+      if (recipientLimit && recent.length >= LIMIT_PER_HOUR) {
         logger.info(`${label} email skipped: recipient limit reached`);
         return false;
       }
       let timer;
       try {
         await Promise.race([
-          smtp.sendMail({ from: config.SMTP_FROM, to, ...message }),
+          smtp.sendMail({
+            from: { name: SIGNATURE, address: config.SMTP_USER },
+            to,
+            ...message,
+          }),
           new Promise((_, reject) => {
             timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })), SEND_TIMEOUT_MS);
           }),
@@ -156,7 +207,7 @@ export function createMailer(config, { transport, now = () => Date.now(), logger
       } finally {
         clearTimeout(timer);
       }
-      sent.set(to, [...recent, at]);
+      if (recipientLimit) sent.set(to, [...recent, at]);
       return true;
   }
 
@@ -168,5 +219,12 @@ export function createMailer(config, { transport, now = () => Date.now(), logger
       const qrPng = passToken ? await QRCode.toBuffer(passToken, { errorCorrectionLevel: 'M', margin: 2, scale: 8 }) : undefined;
       return send(to, registrationConfirmedEmail({ eventName, name, link, qrPng, t }), 'Registration-confirmed');
     },
+    sendRegistrationReviewNotificationEmail: ({ eventName, contactName, contactEmail, totalCents, reviewUrl, payerName, paymentReference }) =>
+      send(
+        config.REGISTRATION_NOTIFICATION_EMAIL ?? config.SMTP_USER,
+        registrationReviewNotificationEmail({ eventName, contactName, contactEmail, totalCents, reviewUrl, payerName, paymentReference }),
+        'Registration-review',
+        { recipientLimit: false },
+      ),
   };
 }

@@ -2,6 +2,11 @@
     <section class="card">
       <h1><%= it.title %></h1>
       <p class="notice"><%= it.t('Your registration is saved. Payment is pending.') %></p>
+    <% if (it.registrationEmailStatus === 'sent') { %>
+      <p class="notice registration-email-notice" role="status"><%= it.t('We sent your registration details to {email}. If you do not see the message in your inbox, please check your spam or junk folder.', { email: it.household.email }) %></p>
+    <% } else if (it.registrationEmailStatus === 'not-sent') { %>
+      <p class="notice registration-email-notice" role="status"><%= it.t('We could not send the registration email. Your registration details are available on this page.') %></p>
+    <% } %>
       <p class="notice registration-readonly" role="note"><%= it.t('For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online.') %></p>
     <% if (it.venue) { %>
       <h2><%= it.t('Venue') %></h2>
