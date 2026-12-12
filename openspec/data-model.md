@@ -44,7 +44,7 @@ erDiagram
 | `response_days` | (`response_id`, `event_day_id`) | `likelihood` in definitely / likely / maybe |
 | `response_headcounts` | (`response_id`, `band_code`) | `count` 0 to 100 |
 | `response_volunteer_roles` | (`response_id`, `role_code`) | role codes come from the event config |
-| `registrations` | `id` | unique active (`event_id`, `household_id`) where `deleted_at` is null; contact name, email, mobile (required), optional WhatsApp with consent; `status` in payment_pending / confirmed / cancelled; `total_cents >= 0` |
+| `registrations` | `id` | unique active (`event_id`, `household_id`) where `deleted_at` is null; contact name, email, mobile (required), optional WhatsApp with consent and nullable suggestions (up to 2000 chars); `status` in payment_pending / confirmed / cancelled; `total_cents >= 0` |
 | `registration_attendees` | `id` | name 1 to 150 chars; `age_band` in 11_plus / 5_to_10 / under_5; `fee_cents >= 0`; `willing_to_volunteer` |
 | `registration_performances` | `id` | title 1 to 150; nullable `participant_names` (when present, 1 to 150 chars); `participant_count >= 1`; duration limit by participants (1: 1 to 4 min, 2 to 4: 1 to 5 min, 5+: 1 to 7 min); nullable `compere_introduction` (when present, 1 to 500 chars) |
 | `registration_volunteer_roles` | (`attendee_id`, `role_code`) | role in culturals, food_serving_setup, stage_setup, compere_hosting, decoration, registration_desk, photography, cleanup, music_dj |

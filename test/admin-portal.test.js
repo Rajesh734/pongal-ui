@@ -38,6 +38,7 @@ async function setup() {
     contactEmail: 'priya@example.com',
     mobileCountryCode: '+1',
     mobileNumber: '6031234567',
+    suggestions: 'Please keep the venue comfortable and affordable.',
     attendees: [
       { name: '=2+2', ageBand: '11_plus', willingToVolunteer: true, volunteerRoles: ['registration_desk', 'photography'] },
       { name: 'Nila', ageBand: 'under_5', willingToVolunteer: false, volunteerRoles: [] },
@@ -106,6 +107,7 @@ describe('organizer portal reports', () => {
     expect(pending.body).toContain('=Household');
     expect(pending.body).toContain('Family Dance (5 min)');
     expect(pending.body).toContain('Payment pending');
+    expect(pending.body).toContain('Please keep the venue comfortable and affordable.');
     expect(pending.body).toContain('<th>Household</th><th>Attendee</th><th>Age group</th>');
     expect(pending.body).toMatch(/<td rowspan="\d+" class="household-cell">\s*<strong>=Household/);
     expect(pending.body).not.toContain('<th>Email</th>');
@@ -117,7 +119,7 @@ describe('organizer portal reports', () => {
     await setup();
     const page = await app.inject({ url: '/admin/registration-deadline?event=pongal-2027', headers: adminHeaders() });
     expect(page.statusCode).toBe(200);
-    expect(page.body).toContain('value="2026-12-27"');
+    expect(page.body).toContain('value="2026-12-20"');
     expect(page.body).toContain('close at 12:00 AM on the following day');
 
     const invalid = await app.inject({
@@ -345,6 +347,8 @@ describe('organizer portal reports', () => {
     expect(response.body).toContain('"603-123-4567"');
     expect(response.body).not.toContain('Registration total');
     expect(response.body).toContain('"Age group"');
+    expect(response.body).toContain('"Suggestions / Feedback for Pongal 2027"');
+    expect(response.body).toContain('Please keep the venue comfortable and affordable.');
     expect(response.body).toContain('"11+"');
     expect(response.body).not.toContain('11_plus');
     expect(response.body.split('\r\n')).toHaveLength(3);

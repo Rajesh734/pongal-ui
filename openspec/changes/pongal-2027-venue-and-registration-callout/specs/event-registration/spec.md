@@ -36,15 +36,15 @@ After submission, registration contact, attendee, performance, and volunteer det
 - **WHEN** it views the registration in My Registrations
 - **THEN** the details are read-only and the page says "For changes to your registration, please contact the organizers. Submitted registration details cannot be edited online."
 
-### Requirement: Registration status views show the confirmed venue
-The system SHALL show the confirmed Pongal 2027 venue name, full street address, landmark, and a Google Maps link on registration status and account registration views.
+### Requirement: Registration status views show the configured venue
+The system SHALL show the configured Pongal 2027 venue name and note on registration status and account registration views. Address, landmark, and map links MUST be omitted until configured.
 
-#### Scenario: Guest views registration status
+#### Scenario: Guest views registration status before the venue is confirmed
 - **GIVEN** a guest opens the secure status link for a Pongal 2027 registration
 - **WHEN** the registration status page is displayed
-- **THEN** it shows "1899 Ballroom & Function Hall (VFW Dumont-Lessard Post 4485)", "43 High St, Somersworth, NH 03878", "Located near Somersworth City Hall on High Street", and an "Open in Google Maps" link for that address
+- **THEN** it shows "Venue to be decided" and the configured headcount-and-feedback note without a street address, landmark, or map link
 
-#### Scenario: Signed-in household views registration history
+#### Scenario: Signed-in household views registration history before the venue is confirmed
 - **GIVEN** a signed-in household has a Pongal 2027 registration
 - **WHEN** it opens My Registrations
-- **THEN** its registration details include the confirmed venue and an "Open in Google Maps" link for the full street address
+- **THEN** its registration details include "Venue to be decided" and the configured note without address, landmark, or map-link details

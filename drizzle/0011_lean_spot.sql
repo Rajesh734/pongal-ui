@@ -1,0 +1,2 @@
+ALTER TABLE "registrations" ADD COLUMN "suggestions" text;--> statement-breakpoint
+ALTER TABLE "registrations" ADD CONSTRAINT "registrations_suggestions_check" CHECK ("registrations"."suggestions" is null or char_length("registrations"."suggestions") <= 2000);

@@ -16,11 +16,12 @@
         <h2 class="registration-history__title"><%= row.event.name %></h2>
       <% if (row.venue) { %>
         <dl class="registration-history__facts">
-          <div><dt><%= it.t('Venue') %></dt><dd><strong><%= row.venue.name %></strong></dd></div>
-          <div><dt><%= it.t('Street address') %></dt><dd><%= row.venue.address %></dd></div>
-          <div><dt><%= it.t('Landmark') %></dt><dd><%= row.venue.landmark %></dd></div>
+          <div><dt><%= it.t('Venue') %></dt><dd><strong><%= it.t(row.venue.name) %></strong></dd></div>
+          <% if (row.venue.note) { %><div><dt><%= it.t('Venue details') %></dt><dd><%= it.t(row.venue.note) %></dd></div><% } %>
+          <% if (row.venue.address) { %><div><dt><%= it.t('Street address') %></dt><dd><%= row.venue.address %></dd></div><% } %>
+          <% if (row.venue.landmark) { %><div><dt><%= it.t('Landmark') %></dt><dd><%= row.venue.landmark %></dd></div><% } %>
         </dl>
-        <p class="registration-history__map"><a class="button" href="<%= row.googleMapsUrl %>"><%= it.t('Open in Google Maps') %></a></p>
+        <% if (row.googleMapsUrl) { %><p class="registration-history__map"><a class="button" href="<%= row.googleMapsUrl %>"><%= it.t('Open in Google Maps') %></a></p><% } %>
       <% } %>
         <div class="registration-history__summary">
           <p class="registration-history__status"><%= it.t('Status: {status}', { status: row.registration.status === 'confirmed' ? it.t('Confirmed') : it.t('Payment pending') }) %></p>

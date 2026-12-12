@@ -168,8 +168,16 @@
         </template>
         <button class="button button--add" type="button" id="add-attendee"><span aria-hidden="true">+</span> <%= t('Add attendee') %></button>
         </section>
+        <section class="form-section" aria-labelledby="suggestions-heading">
+          <h2 id="suggestions-heading" class="form-section__title"><span class="step" aria-hidden="true">3</span> <%= t('Suggestions') %> <span class="optional">(<%= t('optional') %>)</span></h2>
+          <div class="form-control">
+            <label for="suggestions"><%= t('Suggestions / Feedback for Pongal 2027') %> <span class="optional">(<%= t('optional') %>)</span></label>
+            <textarea id="suggestions" name="suggestions" maxlength="2000" rows="4"><%= it.values.suggestions ?? '' %></textarea>
+            <% if (it.errors.suggestions) { %><p class="field-error" role="alert"><%= it.errors.suggestions %></p><% } %>
+          </div>
+        </section>
         <section class="form-section" aria-labelledby="performances-heading">
-          <h2 id="performances-heading" class="form-section__title"><span class="step" aria-hidden="true">3</span> <span><%= t('Cultural performances') %> <span class="optional">(<%= t('optional') %>)</span></span></h2>
+          <h2 id="performances-heading" class="form-section__title"><span class="step" aria-hidden="true">4</span> <span><%= t('Cultural performances') %> <span class="optional">(<%= t('optional') %>)</span></span></h2>
           <p class="form-section__intro"><%~ t('Your household can register up to {max} performances. For more, {link}.', { max: reg.max_performances, link: '<a href="/about">' + it.esc(t('contact the organizers')) + '</a>' }) %></p>
           <ul class="rule-list" aria-label="<%= t('Maximum performance time') %>">
             <li><strong><%= t('Solo:') %></strong> <%= t('up to {n} min', { n: limits.solo }) %></li>
@@ -256,7 +264,7 @@
         </section>
         <section class="form-section" aria-labelledby="total-heading">
         <div id="family-summary" class="family-summary" data-prices="<%= JSON.stringify(it.prices) %>" aria-live="polite">
-          <h2 id="total-heading" class="form-section__title"><span class="step" aria-hidden="true">4</span> <%= t('Family total') %></h2>
+          <h2 id="total-heading" class="form-section__title"><span class="step" aria-hidden="true">5</span> <%= t('Family total') %></h2>
           <p><span>11+: <output data-count="age_11_plus"><%= it.ageBandSummary.age_11_plus.count %></output> x <%= price(it.prices.age_11_plus) %></span> <output data-subtotal="age_11_plus">$<%= (it.ageBandSummary.age_11_plus.subtotalCents / 100).toFixed(2) %></output></p>
           <p><span>5-10: <output data-count="age_5_to_10"><%= it.ageBandSummary.age_5_to_10.count %></output> x <%= price(it.prices.age_5_to_10) %></span> <output data-subtotal="age_5_to_10">$<%= (it.ageBandSummary.age_5_to_10.subtotalCents / 100).toFixed(2) %></output></p>
           <p><span>0-4: <output data-count="under_5"><%= it.ageBandSummary.under_5.count %></output> x <%= price(it.prices.under_5) %></span> <output data-subtotal="under_5">$<%= (it.ageBandSummary.under_5.subtotalCents / 100).toFixed(2) %></output></p>

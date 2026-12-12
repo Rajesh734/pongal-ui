@@ -98,6 +98,7 @@ export function registrationReviewNotificationEmail({
   contactEmail,
   totalCents,
   reviewUrl,
+  suggestions,
   payerName,
   paymentReference,
 }) {
@@ -113,6 +114,7 @@ export function registrationReviewNotificationEmail({
     ['Primary contact', contactName],
     ['Contact email', contactEmail],
     ['Amount due', amount],
+    ...(suggestions ? [['Suggestions / feedback', suggestions]] : []),
     ...(paymentSubmitted ? [['Name on payment', payerName], ['Payment reference', paymentReference]] : []),
     ['Payment status', paymentSubmitted ? 'Reported sent; awaiting organizer confirmation.' : 'Pending.'],
   ];
@@ -131,12 +133,7 @@ export function registrationReviewNotificationEmail({
 }
 
 const SIGNATURE = 'Eastcoast Tamil Community';
-const VENUE_FOOTER = [
-  'Pongal 2027',
-  '1899 Ballroom & Function Hall',
-  '43 High St, Somersworth, NH 03878',
-  'Located near Somersworth City Hall on High Street',
-];
+const VENUE_FOOTER = ['Pongal 2027'];
 const LOGO_CID = 'community-logo';
 const QR_CID = 'entry-qr-code';
 const LOGO_PATH = fileURLToPath(new URL('../../public/img/logo-email.png', import.meta.url));
@@ -219,10 +216,10 @@ export function createMailer(config, { transport, now = () => Date.now(), logger
       const qrPng = passToken ? await QRCode.toBuffer(passToken, { errorCorrectionLevel: 'M', margin: 2, scale: 8 }) : undefined;
       return send(to, registrationConfirmedEmail({ eventName, name, link, qrPng, t }), 'Registration-confirmed');
     },
-    sendRegistrationReviewNotificationEmail: ({ eventName, contactName, contactEmail, totalCents, reviewUrl, payerName, paymentReference }) =>
+    sendRegistrationReviewNotificationEmail: ({ eventName, contactName, contactEmail, totalCents, reviewUrl, suggestions, payerName, paymentReference }) =>
       send(
         config.REGISTRATION_NOTIFICATION_EMAIL ?? config.SMTP_USER,
-        registrationReviewNotificationEmail({ eventName, contactName, contactEmail, totalCents, reviewUrl, payerName, paymentReference }),
+        registrationReviewNotificationEmail({ eventName, contactName, contactEmail, totalCents, reviewUrl, suggestions, payerName, paymentReference }),
         'Registration-review',
         { recipientLimit: false },
       ),

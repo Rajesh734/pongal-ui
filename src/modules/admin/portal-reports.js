@@ -104,7 +104,8 @@ export function registrationCsv(event, rows) {
   const header = [
     'Event', 'Registration ID', 'Household contact', 'Email', 'Mobile', 'WhatsApp',
     'Attendee', 'Age group', 'Volunteer roles', 'Registration status', 'Payment status',
-    'Amount due (USD)', 'Payer name', 'Zelle reference', 'Performance', 'Participants', 'Duration minutes', 'Compere introduction',
+    'Amount due (USD)', 'Payer name', 'Zelle reference', 'Suggestions / Feedback for Pongal 2027',
+    'Performance', 'Participants', 'Duration minutes', 'Compere introduction',
   ];
   // Like the UI, registration-level cells appear on the first attendee row only; later rows leave them blank.
   const records = rows.flatMap((row) => (row.attendees.length ? row.attendees : [null]).map((attendee, index) => {
@@ -124,6 +125,7 @@ export function registrationCsv(event, rows) {
       first((row.registration.totalCents / 100).toFixed(2)),
       first(row.payment?.payerName),
       first(row.payment?.zelleReference),
+      first(row.registration.suggestions),
       first(row.performances.map((performance) => performance.title).join('; ')),
       first(row.performances.map((performance) => performance.participantNames).join('; ')),
       first(row.performances.map((performance) => performance.durationMinutes).join('; ')),

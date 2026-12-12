@@ -78,6 +78,13 @@
       "when": 1796608795617,
       "tag": "0010_graceful_azazel",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797106287148,
+      "tag": "0011_lean_spot",
+      "breakpoints": true
     }
   ]
 }

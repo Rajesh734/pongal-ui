@@ -32,19 +32,30 @@ The system SHALL allow a household to submit a registration as a guest or while 
 The system SHALL accept new registrations through the event's configured deadline date and SHALL close new registrations at 12:00 AM on the following calendar day in the event timezone. The current deadline MUST be clearly highlighted on both the registration and home pages, and requests submitted after the cutoff MUST NOT create registrations.
 
 #### Scenario: Registration is open through the deadline date
-- **GIVEN** the deadline is December 27, 2026 in `America/New_York`
-- **WHEN** a household submits a valid registration before December 28 at 12:00 AM Eastern
-- **THEN** the registration is accepted and the page states that registration closes at midnight after December 27
+- **GIVEN** the deadline is December 20, 2026 in `America/New_York`
+- **WHEN** a household submits a valid registration before December 21 at 12:00 AM Eastern
+- **THEN** the registration is accepted and the page states that registration closes at midnight after December 20
 
 #### Scenario: Deadline is highlighted on the home page
-- **GIVEN** the active deadline is December 27, 2026
+- **GIVEN** the active deadline is December 20, 2026
 - **WHEN** a visitor opens the home page
-- **THEN** a prominent deadline callout states that registration closes on December 27, 2026
+- **THEN** a prominent deadline callout states that registration closes on Sunday, December 20, 2026
 
 #### Scenario: Registration closes at the following midnight
-- **GIVEN** the deadline is December 27, 2026 in `America/New_York`
-- **WHEN** a household opens or submits the form at or after December 28 at 12:00 AM Eastern
+- **GIVEN** the deadline is December 20, 2026 in `America/New_York`
+- **WHEN** a household opens or submits the form at or after December 21 at 12:00 AM Eastern
 - **THEN** the page states registration is closed, no registration form is offered, and a submitted request creates no registration
+
+### Requirement: Optional registration suggestions are saved for organizers
+The registration form SHALL offer an optional "Suggestions / Feedback for Pongal 2027" textarea. Submitted text MUST be trimmed, limited to 2000 characters, persisted with the registration, and available to organizers in registration reports.
+
+#### Scenario: Household submits venue feedback
+- **WHEN** a household submits a valid registration with suggestions
+- **THEN** the suggestions are stored with the registration and included in organizer reporting
+
+#### Scenario: Suggestions are omitted or too long
+- **WHEN** a household submits an empty suggestions field or text longer than 2000 characters
+- **THEN** an empty value is accepted as optional, while over-limit text is rejected with a field error
 
 ### Requirement: Attendee names and age bands
 Each registration MUST include a named primary contact in the first attendee row. The primary contact MUST use the age-11-or-older band, which the portal treats as the adult contact band, and the form MUST NOT allow that age band to change or remove the primary contact. Additional attendees MAY use any configured age band.

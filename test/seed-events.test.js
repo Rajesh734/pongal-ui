@@ -28,7 +28,7 @@ describe('event seeding', () => {
     const event = await stored();
     expect(event).toBeDefined();
     expect(event.configSnapshot.slug).toBe('pongal-2027');
-    expect(event.registrationDeadlineDate).toBe('2026-12-27');
+    expect(event.registrationDeadlineDate).toBe('2026-12-20');
     const days = await db.select().from(eventDays).where(eq(eventDays.eventId, event.id));
     expect(days).toHaveLength(2);
     const history = await eventHistory();

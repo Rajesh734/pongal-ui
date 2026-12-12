@@ -19,7 +19,7 @@ The root route SHALL render the Pongal event Home page with event details and a 
 
 #### Scenario: Venue is not yet finalized
 - **WHEN** the event venue has not been finalized
-- **THEN** the Home page shows "Venue details coming soon." and "We'll confirm the location soon and email you the details once it's finalized."
+- **THEN** the Home page shows "Venue to be decided" and explains that location will be finalized based on registered headcount and attendee feedback for comfort and value, without showing an address, landmark, or map link
 
 ### Requirement: Portal navigation exposes the agreed pages
 The public navigation SHALL include Home, Register, and About. On admin pages, the header navigation SHALL show the organizer links instead of the public links. On narrow screens the header links SHALL move into a three-line menu icon at the top left. Open menus MUST close when the visitor clicks or taps outside them or presses Escape. The navigation MUST NOT expose the existing interest survey.

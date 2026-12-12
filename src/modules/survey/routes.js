@@ -198,7 +198,7 @@ export async function surveyRoutes(app, { db, config, now = () => new Date(), fe
       title: request.t('Home'),
       event,
       venue,
-      googleMapsUrl: googleMapsSearchUrl(venue.address),
+      googleMapsUrl: venue?.address ? googleMapsSearchUrl(venue.address) : null,
       registrationClosed,
       registrationDeadlineLabel: formatRegistrationDeadline(event.registrationDeadlineDate, request.locale),
     });

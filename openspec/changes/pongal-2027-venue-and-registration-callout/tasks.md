@@ -2,12 +2,12 @@
 
 ## 1. Event venue configuration
 
-- [x] 1.1 Add the confirmed venue to `config/events/pongal-2027.yaml` and extend event-config validation; test the configured venue, missing required fields, and a valid `harvest-2028` event without a venue.
+- [x] 1.1 Configure the undecided Pongal venue and headcount/feedback note, allow missing address and landmark, and test config validation.
 
 ## 2. Venue presentation
 
-- [x] 2.1 Render the configured venue name, address, landmark, and encoded Google Maps search link on the Home page; add a focused test proving the placeholder is absent and the link targets the configured address.
-- [x] 2.2 Render the same venue details and map link in guest registration status and signed-in registration history; add focused view tests for both paths.
+- [x] 2.1 Render the undecided venue and note on Home without address, landmark, or map link; add focused tests for the rendered copy.
+- [x] 2.2 Render the same venue name and note in guest registration status and signed-in registration history, omitting absent location details.
 
 ## 3. Registration entry and read-only status
 
@@ -17,9 +17,14 @@
 
 ## 4. Localization
 
-- [x] 4.1 Add translations for all venue labels, map-link text, registration recommendation/actions, and read-only notice in English, Tamil, Telugu, Kannada, and Malayalam; test each new key and render the configured venue facts unchanged in every locale.
+- [x] 4.1 Add translations for the venue name and note, community feedback callout, suggestions field, registration recommendation/actions, and read-only notice in all five languages.
 
-## 5. Deployment and verification
+## 5. Deadline and registration feedback
 
-- [ ] 5.1 Deploy the change to the staging environment and verify the seeded Pongal 2027 venue snapshot, Home and registration venue links, and guest/account registration paths.
-- [x] 5.2 Run `npm test` and `npm run test:browser`; verify all five locales, guest and signed-in registration, and that neither GET nor POST through an old edit link changes submitted details.
+- [x] 5.1 Set the registration deadline to December 20, 2026 and show the localized venue feedback callout between the deadline and agenda.
+- [x] 5.2 Add the optional registration suggestions textarea, validation, database migration, and organizer report/email visibility.
+
+## 6. Deployment and verification
+
+- [ ] 6.1 Deploy the change to the staging environment and verify the seeded Pongal 2027 venue snapshot, Home and registration venue details, suggestions, and guest/account registration paths.
+- [x] 6.2 Run `npm test` and `npm run test:browser`; verify all five locales, venue details, registration feedback, and read-only behavior for old edit links.

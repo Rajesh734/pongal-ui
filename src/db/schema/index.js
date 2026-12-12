@@ -199,6 +199,7 @@ export const registrations = pgTable(
     contactEmail: citext('contact_email').notNull(),
     contactMobileE164: text('contact_mobile_e164').notNull(),
     contactWhatsappE164: text('contact_whatsapp_e164'),
+    suggestions: text('suggestions'),
     whatsappConsentAt: tstz('whatsapp_consent_at'),
     status: text('status').notNull().default('payment_pending'),
     totalCents: integer('total_cents').notNull(),
@@ -210,6 +211,7 @@ export const registrations = pgTable(
     check('registrations_status_check', sql`${t.status} in ('payment_pending','confirmed','cancelled')`),
     check('registrations_total_cents_check', sql`${t.totalCents} >= 0`),
     check('registrations_contact_mobile_e164_check', sql`${t.contactMobileE164} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    check('registrations_suggestions_check', sql`${t.suggestions} is null or char_length(${t.suggestions}) <= 2000`),
     check(
       'registrations_whatsapp_consent_check',
       sql`(${t.contactWhatsappE164} is null and ${t.whatsappConsentAt} is null) or (${t.contactWhatsappE164} ~ '^\\+[1-9][0-9]{7,14}$' and ${t.whatsappConsentAt} is not null)`,

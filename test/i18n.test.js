@@ -162,26 +162,35 @@ describe('language selection', () => {
     expect(register.body).toContain('രജിസ്റ്റർ ചെയ്യുക</title>');
   });
 
-  it.each(['en', 'ta', 'te', 'kn', 'ml'])('keeps Pongal venue facts unchanged and localizes the recommendation in %s', async (code) => {
+  it.each(['en', 'ta', 'te', 'kn', 'ml'])('localizes the venue update, feedback callout, and form labels in %s', async (code) => {
     await setup();
     const translate = (key) => CATALOGS[code][key] ?? key;
     const home = await app.inject({ url: '/', headers: lang(code) });
     const registration = await app.inject({ url: '/register', headers: lang(code) });
+    const homeText = home.body.replaceAll('&#39;', "'");
 
-    for (const fact of [
-      '1899 Ballroom & Function Hall (VFW Dumont-Lessard Post 4485)',
-      '43 High St, Somersworth, NH 03878',
-      'Located near Somersworth City Hall on High Street',
+    for (const key of [
+      'Venue to be decided',
+      'Location will be finalized based on registered headcount and attendee feedback for comfort and value.',
+      'Venue Update & Community Feedback',
+      "Thank you to everyone who shared feedback on the pros and cons of last year's venue! To clarify, our 2027 venue is still to be decided, we have not locked in last year's location.",
+      'We will select the 2027 venue based directly on our total number of registrations and your input, ensuring the space is comfortable, convenient, and reasonably priced for all families.',
+      'Share Your Suggestions:',
+      "You are welcome to share your suggestions and feedback from last year's celebration to help us learn and plan better for Pongal 2027.",
+      'Register Early:',
+      'Please register your household by Sunday, December 20, 2026, so we can finalize the best venue for our community.',
     ]) {
-      expect(home.body, `${code}: ${fact}`).toContain(fact.replaceAll('&', '&amp;'));
+      expect(homeText, `${code}: ${key}`).toContain(translate(key).replaceAll('&', '&amp;'));
     }
-    expect(home.body).toContain(translate('Street address'));
-    expect(home.body).toContain(translate('Landmark'));
-    expect(home.body).toContain(translate('Open in Google Maps'));
+    expect(home.body).not.toContain('43 High St, Somersworth, NH 03878');
+    expect(home.body).not.toContain('Located near Somersworth City Hall on High Street');
+    expect(home.body).not.toContain('Open in Google Maps');
+    expect(home.body).toContain(translate('Event Agenda'));
     expect(home.body).toContain(translate('Registration closes on'));
     expect(home.body).toContain(translate('Registration remains open through this date and closes at midnight afterward.'));
     expect(registration.body).toContain(translate('Registration closes on'));
     expect(registration.body).toContain(translate('Registration remains open through this date and closes at midnight afterward.'));
+    expect(registration.body).toContain(translate('Suggestions / Feedback for Pongal 2027'));
     expect(registration.body).toContain(translate('Recommended: Sign up or sign in first to track your registration status and view event updates.'));
     expect(registration.body).toContain(translate('Sign up'));
     expect(registration.body).toContain(translate('Sign in'));

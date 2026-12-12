@@ -19,14 +19,14 @@ See proposal.md and the capability specs for the user-facing contract. Event con
 
 ### D1. Store venue facts as a structured event-config object
 
-Add `venue` with `name`, `address`, and `landmark` fields to `pongal-2027.yaml`. Validate each field as a non-empty string. The config schema permits the object to be absent on other events, but requires it for `pongal-2027`. The existing event seed process stores the venue in the `events.config_snapshot` JSONB value and updates its hash.
+Configure Pongal 2027 with venue `name` and `note` fields. Require both fields for this event; keep `address` and `landmark` optional so they remain absent until confirmed. The existing event seed process stores the venue in `events.config_snapshot` JSONB and updates its hash.
 
 - **Alternative: add venue columns to `events`.** Rejected because event-specific descriptive configuration already belongs in the JSON snapshot and the UI reads that snapshot.
 - **Alternative: make venue required on every event.** Rejected because future or historical event definitions may not have confirmed location details.
 
-### D2. Derive the Google Maps search link from the configured address
+### D2. Show map links only after an address is configured
 
-Build a Google Maps search URL from the address using standard URL encoding, and render it as a translated, descriptive "Open in Google Maps" link. Escape venue content through the existing template rendering path. Do not accept a separately configured URL.
+When a confirmed address is configured, build a Google Maps search URL from it using standard URL encoding and render a translated, descriptive link. Until then, omit address, landmark, and map-link UI. Escape venue content through the existing template rendering path.
 
 - **Alternative: store a Maps URL in YAML.** Rejected because the address is the source of truth and a separately editable URL could become stale or point somewhere else.
 - **Alternative: use a geocoding or Maps API.** Rejected because a search link requires no credentials, dependency, or runtime network call by the server.
@@ -47,38 +47,38 @@ Remove edit actions from household-facing status views. Keep `/register/edit/:to
 
 ### D5. Add new interface strings to existing locale catalogs
 
-Add English message keys and translations to Tamil, Telugu, Kannada, and Malayalam catalogs. Translate interface labels, recommendation copy, link labels, and the read-only notice; preserve the venue name, address, and landmark exactly as configured.
+Use English message keys with Tamil, Telugu, Kannada, and Malayalam catalog translations. Translate the undecided venue name and note, Home-page feedback callout, optional feedback field, interface labels, recommendation copy, and read-only notice. Preserve any confirmed address and landmark exactly as configured.
 
-- **Alternative: translate venue facts per locale.** Rejected because addresses and proper names must remain consistent with directions and organizer records.
+- **Alternative: translate confirmed addresses per locale.** Rejected because addresses must remain consistent with directions and organizer records.
 - **Alternative: use runtime translation.** Rejected because the project uses static catalogs and needs predictable event and registration wording.
 
 ## Data Model
 
-No relational schema changes are required.
+Add a nullable `suggestions` column to registrations, limited to 2000 characters.
 
 | Existing table | Keys and constraints | Effect of this change |
 | --- | --- | --- |
 | `events` | UUID primary key; unique `slug`; non-null JSONB `config_snapshot` and `config_hash` | The existing snapshot contains the new optional `venue` object for Pongal 2027; startup seeding updates the snapshot and hash. |
-| `registrations` | UUID primary key; non-null foreign keys to `events` and `households`; status and total checks | No columns, keys, or constraints change. Household edits are blocked in the application routes. |
+| `registrations` | UUID primary key; non-null foreign keys to `events` and `households`; status and total checks | Adds nullable `suggestions` (up to 2000 characters); household edits remain blocked in the application routes. |
 | `registration_attendees` | UUID primary key; non-null registration foreign key; age-band and fee checks | No changes; submitted rows are rendered read-only. |
 | `registration_performances` | UUID primary key; non-null registration foreign key; participant and duration checks | No changes; submitted rows are rendered read-only. |
 | `registration_access_tokens` | UUID primary key; unique token hash; non-null registration foreign key and expiry | Existing guest status links continue to work and resolve to read-only details. |
 
-No migration SQL is generated, so PGlite/PostgreSQL SQL portability is unaffected.
+Generate and apply a portable migration to add the nullable suggestions column and length constraint on both PGlite and PostgreSQL.
 
 ## Risks / Trade-offs
 
 - [Old edit URLs may already be bookmarked] → Keep the route and render a localized read-only notice instead of returning a missing page.
 - [A direct POST could bypass removed UI controls] → Reject all writes on the legacy edit route and test that stored registration data does not change.
-- [Venue text could be malformed in a Maps URL] → Encode the configured address as a query value and test the resulting link against the exact Somersworth address.
+- [Venue is not yet confirmed] → Keep address, landmark, and map-link fields absent until the registration headcount and attendee feedback inform venue selection.
 - [A locale catalog could omit a new message] → Add coverage for every new message key across all five configured languages.
 - [A code rollback could re-enable registration edits] → Do not roll back the read-only route guard; any rollback must preserve that guard or use a compatible fix release.
 
 ## Migration Plan
 
-1. Deploy the application and updated event file; no SQL migration or data backfill is required.
+1. Deploy the application, updated event file, and generated SQL migration.
 2. On startup, the existing event-seeding process stores the updated Pongal 2027 config snapshot.
-3. Verify the Home, guest status, and signed-in registration views; test account links, guest continuation, and read-only behavior for both old GET and POST edit links.
+3. Verify the Home callout and undecided venue, registration suggestions persistence and organizer reporting, account links, guest continuation, and read-only behavior for both old GET and POST edit links.
 4. If rolling back other UI changes, retain the read-only route guard so submitted registration details cannot become editable again.
 
 ## Open Questions

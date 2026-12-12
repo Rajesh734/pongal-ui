@@ -59,12 +59,19 @@ Registration-enabled event configuration SHALL provide a valid calendar-date dea
 
 #### Scenario: Pongal 2027 deadline default
 - **WHEN** the event is seeded from `pongal-2027.yaml`
-- **THEN** its initial registration deadline is December 27, 2026
+- **THEN** its initial registration deadline is December 20, 2026
 
 #### Scenario: Organizer override survives reseeding
 - **GIVEN** an organizer has changed an event's active registration deadline
 - **WHEN** the application restarts or the event config is reseeded
 - **THEN** the active organizer-selected deadline remains unchanged
+
+### Requirement: Pongal venue can remain undecided
+The Pongal 2027 venue configuration SHALL provide a non-empty venue name and explanatory note. Address, landmark, and map-link details MUST remain absent until a venue is confirmed.
+
+#### Scenario: Venue is awaiting registration and attendee feedback
+- **WHEN** `pongal-2027.yaml` is loaded
+- **THEN** its venue name is "Venue to be decided", its note explains that location selection depends on registered headcount and attendee feedback for comfort and value, and it has no address or landmark
 
 ### Requirement: Past events kept when their file is removed
 Removing an event file MUST NOT remove or change the stored event, its days or anything linked to it.

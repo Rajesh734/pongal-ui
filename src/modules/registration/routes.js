@@ -87,6 +87,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       contactName: registration.contactName,
       contactEmail: registration.contactEmail,
       totalCents: registration.totalCents,
+      suggestions: registration.suggestions,
       reviewUrl: reviewUrl.toString(),
       ...paymentDetails,
     });
@@ -237,7 +238,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     const rows = await Promise.all(registrations.map(async (row) => ({
       ...row,
       venue: row.event.configSnapshot.venue ?? null,
-      googleMapsUrl: row.event.configSnapshot.venue
+      googleMapsUrl: row.event.configSnapshot.venue?.address
         ? googleMapsSearchUrl(row.event.configSnapshot.venue.address)
         : null,
       qrCodeDataUrl: row.entryPass ? await QRCode.toDataURL(row.entryPass, { errorCorrectionLevel: 'M', margin: 2, scale: 6 }) : null,
@@ -258,7 +259,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       requestToken: token,
       event,
       venue: event.configSnapshot.venue ?? null,
-      googleMapsUrl: event.configSnapshot.venue
+      googleMapsUrl: event.configSnapshot.venue?.address
         ? googleMapsSearchUrl(event.configSnapshot.venue.address)
         : null,
       registration: result.registration,

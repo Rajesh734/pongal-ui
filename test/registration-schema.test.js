@@ -40,6 +40,20 @@ describe('registration schema', () => {
     expect(result.data.totalCents).toBe(6000);
   });
 
+  it('accepts optional feedback, trims it, and enforces the length limit', () => {
+    const withFeedback = validateRegistration(schema, validRegistration({ suggestions: '  A more affordable location, please.  ' }));
+    expect(withFeedback.ok).toBe(true);
+    expect(withFeedback.data.suggestions).toBe('A more affordable location, please.');
+
+    const withoutFeedback = validateRegistration(schema, validRegistration());
+    expect(withoutFeedback.ok).toBe(true);
+    expect(withoutFeedback.data.suggestions).toBeNull();
+
+    const tooLong = validateRegistration(schema, validRegistration({ suggestions: 'x'.repeat(2001) }));
+    expect(tooLong.ok).toBe(false);
+    expect(tooLong.errors.suggestions).toBe('Suggestions can be up to 2000 characters.');
+  });
+
   it('calculates the mixed-age $95 example and changes the total when an age band changes', () => {
     const attendees = [
       { ageBand: '11_plus' },

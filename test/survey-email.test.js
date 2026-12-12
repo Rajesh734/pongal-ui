@@ -166,8 +166,8 @@ describe('registration access email', () => {
     expect(transport.sent[0].subject).toBe('Pongal 2027 registration received');
     expect(transport.sent[0].text).toContain(link);
     expect(transport.sent[0].text).toContain('Keep this link private.');
-    expect(transport.sent[0].text).toContain('43 High St, Somersworth, NH 03878');
-    expect(transport.sent[0].html).toContain('43 High St, Somersworth, NH 03878');
+    expect(transport.sent[0].text).not.toContain('43 High St, Somersworth, NH 03878');
+    expect(transport.sent[0].html).not.toContain('43 High St, Somersworth, NH 03878');
     expect(transport.sent[0].text).not.toContain('attendee');
   });
 
@@ -180,10 +180,10 @@ describe('registration access email', () => {
     expect(message.subject).toBe('Pongal 2027 payment confirmed');
     expect(message.html).toContain(`href="${link}"`);
     expect(message.html).toContain('Eastcoast Tamil Community');
-    expect(message.html).toContain('1899 Ballroom &#38; Function Hall');
-    expect(message.text).toContain('1899 Ballroom & Function Hall');
-    expect(message.html).toContain('43 High St, Somersworth, NH 03878');
-    expect(message.text).toContain('43 High St, Somersworth, NH 03878');
+    expect(message.html).not.toContain('1899 Ballroom');
+    expect(message.text).not.toContain('1899 Ballroom');
+    expect(message.html).not.toContain('43 High St, Somersworth, NH 03878');
+    expect(message.text).not.toContain('43 High St, Somersworth, NH 03878');
     expect(message.text).toContain('Your payment for Pongal 2027 has been confirmed.');
     expect(message.subject).not.toContain('!');
     expect(message.text.toLowerCase()).not.toContain('noreply');
@@ -226,6 +226,7 @@ describe('registration access email', () => {
       contactName: 'Priya',
       contactEmail: 'priya@example.org',
       totalCents: 6000,
+      suggestions: 'Please keep the venue comfortable and affordable.',
       reviewUrl: 'https://portal.example.org/admin/payments?event=pongal-2027',
     };
 
@@ -243,6 +244,7 @@ describe('registration access email', () => {
       from: { name: 'Eastcoast Tamil Community', address: SMTP.SMTP_USER },
     });
     expect(transport.sent[0].text).toContain('Amount due: $60.00');
+    expect(transport.sent[0].text).toContain('Suggestions / feedback: Please keep the venue comfortable and affordable.');
     expect(transport.sent[0].html).toContain('href="https://portal.example.org/admin/payments?event=pongal-2027"');
     expect(transport.sent[1].subject).toBe('Pongal 2027 payment submitted for review');
     expect(transport.sent[1].text).toContain('Payment reference: ZELLE-12345');

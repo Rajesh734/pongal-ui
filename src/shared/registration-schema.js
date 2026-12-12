@@ -107,6 +107,7 @@ export function normalizeRegistrationInput(raw = {}) {
       ? mobileE164
       : normalizedPhone(raw.whatsappE164, whatsappCountryCode, raw.whatsappNumber, raw.whatsappOtherCountryCode),
     whatsappConsent: checked(raw.whatsappConsent),
+    suggestions: optionalText(raw.suggestions),
     attendees,
     performances,
   };
@@ -170,6 +171,8 @@ export function buildRegistrationSchema(registrationConfig) {
       whatsappNumber: z.string(),
       whatsappE164: z.union([z.literal(''), z.string().regex(E164, 'Enter a valid WhatsApp number for the selected country.')]).transform((value) => value || null),
       whatsappConsent: z.boolean(),
+      suggestions: z.string().trim().max(2000, 'Suggestions can be up to 2000 characters.')
+        .nullable().optional().transform(optionalText),
       attendees: z.array(attendeeSchema).min(1, 'Add at least one attendee to continue.').max(100, 'A registration can include up to 100 attendees.'),
       performances: z.array(performanceSchemaFor(registrationConfig)).max(registrationConfig.max_performances, 'A family may register up to two performances. Contact the organizers for more.'),
     })

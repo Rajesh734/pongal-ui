@@ -12,7 +12,7 @@ const options = z.array(option).min(1);
 const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'must look like 2026-11-20T20:00');
 const dateOnly = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'must look like 2026-12-27')
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'must look like 2026-12-20')
   .refine(isValidLocalDate, 'must be a valid calendar date');
 const weight = z.number().min(0).max(1);
 const count = z.number().int().min(0);
@@ -30,8 +30,9 @@ export const eventConfigSchema = z
     venue: z
       .object({
         name: z.string().trim().min(1),
-        address: z.string().trim().min(1),
-        landmark: z.string().trim().min(1),
+        note: z.string().trim().min(1).optional(),
+        address: z.string().trim().min(1).optional(),
+        landmark: z.string().trim().min(1).optional(),
       })
       .optional(),
     days: z
@@ -72,6 +73,9 @@ export const eventConfigSchema = z
   .superRefine((cfg, ctx) => {
     if (cfg.slug === 'pongal-2027' && !cfg.venue) {
       ctx.addIssue({ code: 'custom', path: ['venue'], message: 'is required for Pongal 2027' });
+    }
+    if (cfg.slug === 'pongal-2027' && cfg.venue && !cfg.venue.note) {
+      ctx.addIssue({ code: 'custom', path: ['venue', 'note'], message: 'is required for Pongal 2027' });
     }
     if (!isValidTimeZone(cfg.timezone)) {
       ctx.addIssue({ code: 'custom', path: [], message: `timezone '${cfg.timezone}' is not a valid IANA timezone` });

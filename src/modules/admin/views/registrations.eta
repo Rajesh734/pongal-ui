@@ -34,6 +34,7 @@
               <td rowspan="<%= span %>" class="household-cell">
                 <strong><%= row.registration.contactName %></strong>
                 <span class="household-cell__email"><%= row.registration.contactEmail %></span>
+                <% if (row.registration.suggestions) { %><span class="household-cell__suggestions"><strong><%= it.t('Suggestions / Feedback for Pongal 2027') %>:</strong> <%= row.registration.suggestions %></span><% } %>
               </td>
 <% } %>
               <td><%= attendee?.name ?? '' %></td>

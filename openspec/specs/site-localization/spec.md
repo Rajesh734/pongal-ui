@@ -68,3 +68,7 @@ The selected language SHALL apply to every page: the public portal pages, regist
 #### Scenario: Missing translation
 - **WHEN** a message has no translation in the selected language
 - **THEN** its English text is displayed
+
+#### Scenario: Venue update is localized
+- **WHEN** a visitor views the Home page in English, Tamil, Telugu, Kannada, or Malayalam
+- **THEN** the venue update heading, body, suggestions and early-registration prompts appear in the selected language, including the Sunday, December 20, 2026 deadline

@@ -13,6 +13,10 @@ The root route SHALL render the Pongal event Home page with event details and a 
 - **WHEN** the event date or agenda has not been approved
 - **THEN** the page does not present prior-year flyer details as confirmed 2027 information
 
-#### Scenario: Visitor views the confirmed venue
+#### Scenario: Visitor views the undecided venue
 - **WHEN** a visitor opens `/` for Pongal 2027
-- **THEN** the "Event Agenda" venue card shows "1899 Ballroom & Function Hall (VFW Dumont-Lessard Post 4485)", "43 High St, Somersworth, NH 03878", and "Located near Somersworth City Hall on High Street", includes an "Open in Google Maps" link for the street address, and does not show "Venue details coming soon."
+- **THEN** the "Event Agenda" venue card shows "Venue to be decided" and "Location will be finalized based on registered headcount and attendee feedback for comfort and value.", and has no street address, landmark, or Google Maps link
+
+#### Scenario: Visitor reads the community feedback card
+- **WHEN** a visitor opens `/` for Pongal 2027
+- **THEN** a "Venue Update & Community Feedback" card appears immediately after the registration deadline and before "Event Agenda", explaining that last year's location is not locked in and inviting feedback and registrations by Sunday, December 20, 2026

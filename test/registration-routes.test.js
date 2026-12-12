@@ -38,7 +38,7 @@ afterEach(async () => {
 });
 
 it('accepts registrations through the deadline and closes at midnight on the following day', async () => {
-  let currentTime = new Date('2026-12-28T04:59:59.999Z');
+  let currentTime = new Date('2026-12-21T04:59:59.999Z');
   await setup({ now: () => currentTime });
   const form = await app.inject('/register');
   expect(form.statusCode).toBe(200);
@@ -53,7 +53,7 @@ it('accepts registrations through the deadline and closes at midnight on the fol
   expect(form.body).toMatch(/id="performanceParticipantCount__INDEX__"[^>]+required/);
   expect(form.body).toMatch(/id="performanceDuration__INDEX__"[^>]+required/);
   expect(form.body).toContain('class="registration-deadline__label">Registration closes on</span>');
-  expect(form.body).toContain('class="registration-deadline__date">December 27, 2026</strong>');
+  expect(form.body).toContain('class="registration-deadline__date">December 20, 2026</strong>');
 
   const accepted = await app.inject({
     method: 'POST',
@@ -62,11 +62,11 @@ it('accepts registrations through the deadline and closes at midnight on the fol
   });
   expect(accepted.statusCode).toBe(303);
 
-  currentTime = new Date('2026-12-28T05:00:00.000Z');
+  currentTime = new Date('2026-12-21T05:00:00.000Z');
   const closed = await app.inject('/register');
   expect(closed.statusCode).toBe(200);
   expect(closed.body).toContain('class="registration-deadline__label">Registration closed on</span>');
-  expect(closed.body).toContain('class="registration-deadline__date">December 27, 2026</strong>');
+  expect(closed.body).toContain('class="registration-deadline__date">December 20, 2026</strong>');
   expect(closed.body).toContain('Online registration is closed.');
   expect(closed.body).not.toContain('<form id="registration-form"');
 
@@ -559,7 +559,7 @@ describe('registration routes', () => {
     const form = await app.inject('/register');
     expect(form.statusCode).toBe(200);
     expect(form.body).toContain('Register for Pongal 2027');
-    expect(form.body).toContain('class="registration-deadline__date">December 27, 2026</strong>');
+    expect(form.body).toContain('class="registration-deadline__date">December 20, 2026</strong>');
     expect(form.body).toContain('Registration remains open through this date and closes at midnight afterward.');
     expect(form.body).toContain('11+ (adult primary contact) - $35');
     expect(form.body).toContain('<input type="hidden" name="attendeeAgeBand" value="11_plus">');
@@ -573,11 +573,14 @@ describe('registration routes', () => {
     expect(form.body).toContain('id="attendee-list"');
     expect(form.body).toContain('id="attendee-template"');
     expect(form.body).toContain('/public/js/registration.js');
+    expect(form.body).toContain('name="suggestions"');
+    expect(form.body).toContain('Suggestions / Feedback for Pongal 2027');
 
     const response = await app.inject({
       method: 'POST',
       url: '/register',
       ...csrfForm(form, registrationPayload({
+        suggestions: 'Please choose a comfortable and affordable venue.',
         performances: [{
           title: 'Family Dance',
           participantNames: 'Priya and Arun',
@@ -598,6 +601,7 @@ describe('registration routes', () => {
       contactName: 'Priya',
       contactEmail: 'priya@example.com',
       totalCents: 6000,
+      suggestions: 'Please choose a comfortable and affordable venue.',
       reviewUrl: 'https://portal.example.org/admin/payments?event=pongal-2027',
     });
 
@@ -611,12 +615,10 @@ describe('registration routes', () => {
     expect(status.body).toContain('<label for="zelleReference">Zelle confirmation or payment reference <span class="required-marker" aria-hidden="true">*</span></label>');
     expect(status.body).toContain('We sent your registration details to priya@example.com.');
     expect(status.body).toContain('please check your spam or junk folder.');
-    expect(status.body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
-    expect(status.body).toContain('43 High St, Somersworth, NH 03878');
-    expect(status.body).toContain('Located near Somersworth City Hall on High Street');
-    const [, statusMapsHref] = status.body.match(/href="([^"]+)">Open in Google Maps<\/a>/) ?? [];
-    expect(new URL(statusMapsHref.replaceAll('&#38;', '&').replaceAll('&amp;', '&')).searchParams.get('query'))
-      .toBe('43 High St, Somersworth, NH 03878');
+    expect(status.body).toContain('Venue to be decided');
+    expect(status.body).toContain('Location will be finalized based on registered headcount and attendee feedback for comfort and value.');
+    expect(status.body).not.toContain('43 High St, Somersworth, NH 03878');
+    expect(status.body).not.toContain('Open in Google Maps');
     expect(status.body).not.toContain('data:image/png;base64,');
     expect(status.body).toContain('$60.00');
     expect(status.body).toContain('+16039700000');
@@ -630,6 +632,7 @@ describe('registration routes', () => {
     expect(laterPage.body).toContain('Your registration is saved and payment is still pending. Pay later using the Zelle instructions below; your QR code will be available after an organizer confirms payment.');
     expect(laterPage.body).not.toContain('data:image/png;base64,');
     const [storedRegistration] = await database.db.select().from(registrations);
+    expect(storedRegistration.suggestions).toBe('Please choose a comfortable and affordable venue.');
     const [household] = await database.db.select().from(households).where(eq(households.id, storedRegistration.householdId));
     const [tokenRow] = await database.db.select().from(registrationAccessTokens).where(eq(registrationAccessTokens.registrationId, storedRegistration.id));
     expect(household.email).toBe('priya@example.com');
@@ -768,11 +771,9 @@ describe('registration routes', () => {
     expect(page.body).toContain('class="registration-history__summary"');
     expect(page.body).toContain('<h3 class="registration-history__section-title">Attendees</h3>');
     expect(page.body).toContain('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.');
-    expect(page.body).toContain('1899 Ballroom &amp; Function Hall (VFW Dumont-Lessard Post 4485)');
-    expect(page.body).toContain('43 High St, Somersworth, NH 03878');
-    const [, historyMapsHref] = page.body.match(/href="([^"]+)">Open in Google Maps<\/a>/) ?? [];
-    expect(new URL(historyMapsHref.replaceAll('&#38;', '&').replaceAll('&amp;', '&')).searchParams.get('query'))
-      .toBe('43 High St, Somersworth, NH 03878');
+    expect(page.body).toContain('Venue to be decided');
+    expect(page.body).not.toContain('43 High St, Somersworth, NH 03878');
+    expect(page.body).not.toContain('Open in Google Maps');
     expect(page.body).toContain('data:image/png;base64,');
     expect(page.body).not.toContain('Other attendee');
     expect(page.body).not.toContain(otherRegistration.registration.id);

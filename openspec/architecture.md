@@ -95,7 +95,7 @@ survey:
   contribution_options: [{ code: usd_20, label: "$20" }]
   comments_max: 500
 registration:
-  deadline: 2026-12-27             # active through this local date; closes at midnight the next day
+  deadline: 2026-12-20             # active through this local date; closes at midnight the next day
   prices_cents: { age_11_plus: 3500, age_5_to_10: 2500, under_5: 0 }
   max_performances: 2
   performance_duration_minutes: { solo: 4, group_2_to_4: 5, group_5_plus: 7 }
