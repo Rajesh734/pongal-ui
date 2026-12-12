@@ -168,6 +168,8 @@ describe('language selection', () => {
     const home = await app.inject({ url: '/', headers: lang(code) });
     const registration = await app.inject({ url: '/register', headers: lang(code) });
     const homeText = home.body.replaceAll('&#39;', "'");
+    const deadline = home.body.match(/class="registration-deadline__date">([^<]+)<\/strong>/)?.[1];
+    expect(deadline).toBeTruthy();
 
     for (const key of [
       'Venue to be decided',
@@ -178,10 +180,12 @@ describe('language selection', () => {
       'Share Your Suggestions:',
       "You are welcome to share your suggestions and feedback from last year's celebration to help us learn and plan better for Pongal 2027.",
       'Register Early:',
-      'Please register your household by Sunday, December 20, 2026, so we can finalize the best venue for our community.',
     ]) {
       expect(homeText, `${code}: ${key}`).toContain(translate(key).replaceAll('&', '&amp;'));
     }
+    const registerEarly = translate('Please register your household by {date}, so we can finalize the best venue for our community.')
+      .replace('{date}', deadline);
+    expect(homeText, `${code}: active registration deadline`).toContain(registerEarly);
     expect(home.body).not.toContain('43 High St, Somersworth, NH 03878');
     expect(home.body).not.toContain('Located near Somersworth City Hall on High Street');
     expect(home.body).not.toContain('Open in Google Maps');

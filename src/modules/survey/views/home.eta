@@ -20,7 +20,7 @@
         <p><%= it.t('We will select the 2027 venue based directly on our total number of registrations and your input, ensuring the space is comfortable, convenient, and reasonably priced for all families.') %></p>
         <ul>
           <li><strong><%= it.t('Share Your Suggestions:') %></strong> <%= it.t("You are welcome to share your suggestions and feedback from last year's celebration to help us learn and plan better for Pongal 2027.") %></li>
-          <li><strong><%= it.t('Register Early:') %></strong> <%= it.t('Please register your household by Sunday, December 20, 2026, so we can finalize the best venue for our community.') %></li>
+          <li><strong><%= it.t('Register Early:') %></strong> <%= it.t('Please register your household by {date}, so we can finalize the best venue for our community.', { date: it.registrationDeadlineLabel }) %></li>
         </ul>
       </aside>
 

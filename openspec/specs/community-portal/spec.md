@@ -23,7 +23,12 @@ The root route SHALL render the Pongal event Home page with event details and a 
 
 #### Scenario: Visitor reads the venue feedback callout
 - **WHEN** a visitor opens the Home page
-- **THEN** a warm, subtle "Venue Update & Community Feedback" card appears immediately after the registration deadline and before "Event Agenda", thanking attendees for prior feedback, explaining that last year's location is not locked in, and inviting suggestions and registration by Sunday, December 20, 2026
+- **THEN** a warm, subtle "Venue Update & Community Feedback" card appears immediately after the registration deadline and before "Event Agenda", thanking attendees for prior feedback, explaining that last year's location is not locked in, and inviting suggestions and registration by the active deadline (December 20, 2026 by default)
+
+#### Scenario: Early-registration prompt follows the admin deadline
+- **GIVEN** an organizer changes the active registration deadline
+- **WHEN** a visitor opens the Home page
+- **THEN** the "Register Early" prompt uses the updated deadline instead of a hard-coded date
 
 ### Requirement: Portal navigation exposes the agreed pages
 The public navigation SHALL include Home, Register, and About. On admin pages, the header navigation SHALL show the organizer links instead of the public links. On narrow screens the header links SHALL move into a three-line menu icon at the top left. Open menus MUST close when the visitor clicks or taps outside them or presses Escape. The navigation MUST NOT expose the existing interest survey.

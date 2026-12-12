@@ -19,4 +19,9 @@ The root route SHALL render the Pongal event Home page with event details and a 
 
 #### Scenario: Visitor reads the community feedback card
 - **WHEN** a visitor opens `/` for Pongal 2027
-- **THEN** a "Venue Update & Community Feedback" card appears immediately after the registration deadline and before "Event Agenda", explaining that last year's location is not locked in and inviting feedback and registrations by Sunday, December 20, 2026
+- **THEN** a "Venue Update & Community Feedback" card appears immediately after the registration deadline and before "Event Agenda", explaining that last year's location is not locked in and inviting feedback and registrations by the active registration deadline (December 20, 2026 by default)
+
+#### Scenario: Early-registration prompt follows the active deadline
+- **GIVEN** an organizer changes the active registration deadline
+- **WHEN** a visitor opens the Home page
+- **THEN** the "Register Early" prompt uses the updated deadline instead of a hard-coded date

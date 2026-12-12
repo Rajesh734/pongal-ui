@@ -32,7 +32,7 @@ export default {
   "Share Your Suggestions:": "మీ సూచనలను పంచుకోండి:",
   "You are welcome to share your suggestions and feedback from last year's celebration to help us learn and plan better for Pongal 2027.": "పొంగల్ 2027ను మరింత మెరుగ్గా నేర్చుకుని, ప్రణాళిక చేయడానికి గత వేడుకపై మీ సూచనలు, అభిప్రాయాలను పంచుకోవచ్చు.",
   "Register Early:": "ముందుగా నమోదు చేసుకోండి:",
-  "Please register your household by Sunday, December 20, 2026, so we can finalize the best venue for our community.": "మన కమ్యూనిటీకి ఉత్తమ వేదికను ఖరారు చేయడానికి, దయచేసి ఆదివారం, డిసెంబర్ 20, 2026లోపు మీ కుటుంబాన్ని నమోదు చేయండి.",
+  "Please register your household by {date}, so we can finalize the best venue for our community.": "మన కమ్యూనిటీకి ఉత్తమ వేదికను ఖరారు చేయడానికి, దయచేసి {date}లోపు మీ కుటుంబాన్ని నమోదు చేయండి.",
   "Suggestions": "సూచనలు",
   "Suggestions / Feedback for Pongal 2027": "పొంగల్ 2027 కోసం సూచనలు / అభిప్రాయం",
   "Suggestions can be up to 2000 characters.": "సూచనలు 2000 అక్షరాలకు మించకూడదు.",

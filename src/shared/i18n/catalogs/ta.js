@@ -32,7 +32,7 @@ export default {
   "Share Your Suggestions:": "உங்கள் பரிந்துரைகளைப் பகிருங்கள்:",
   "You are welcome to share your suggestions and feedback from last year's celebration to help us learn and plan better for Pongal 2027.": "பொங்கல் 2027-ஐ இன்னும் சிறப்பாகத் திட்டமிடவும் கற்றுக்கொள்ளவும், கடந்த ஆண்டுக் கொண்டாட்டம் குறித்த உங்கள் பரிந்துரைகளையும் கருத்துகளையும் பகிரலாம்.",
   "Register Early:": "முன்கூட்டியே பதிவு செய்யுங்கள்:",
-  "Please register your household by Sunday, December 20, 2026, so we can finalize the best venue for our community.": "சமூகத்திற்குச் சிறந்த இடத்தை இறுதி செய்ய உதவ, உங்கள் குடும்பத்தை ஞாயிற்றுக்கிழமை, டிசம்பர் 20, 2026-க்குள் பதிவு செய்யுங்கள்.",
+  "Please register your household by {date}, so we can finalize the best venue for our community.": "சமூகத்திற்குச் சிறந்த இடத்தை இறுதி செய்ய உதவ, {date}-க்குள் உங்கள் குடும்பத்தைப் பதிவு செய்யுங்கள்.",
   "Suggestions": "பரிந்துரைகள்",
   "Suggestions / Feedback for Pongal 2027": "பொங்கல் 2027-க்கான பரிந்துரைகள் / கருத்துகள்",
   "Suggestions can be up to 2000 characters.": "பரிந்துரைகள் 2000 எழுத்துகளுக்கு மிகாமல் இருக்க வேண்டும்.",

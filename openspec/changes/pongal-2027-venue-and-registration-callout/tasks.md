@@ -21,7 +21,7 @@
 
 ## 5. Deadline and registration feedback
 
-- [x] 5.1 Set the registration deadline to December 20, 2026 and show the localized venue feedback callout between the deadline and agenda.
+- [x] 5.1 Set December 20, 2026 as the default registration deadline and show the localized venue feedback callout using the active deadline between the deadline callout and agenda.
 - [x] 5.2 Add the optional registration suggestions textarea, validation, database migration, and organizer report/email visibility.
 
 ## 6. Deployment and verification

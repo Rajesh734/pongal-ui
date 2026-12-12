@@ -147,6 +147,7 @@ describe('organizer portal reports', () => {
     expect(publicForm.body).toContain('class="registration-deadline__date">January 3, 2027</strong>');
     const home = await app.inject('/');
     expect(home.body).toContain('class="registration-deadline__date">January 3, 2027</strong>');
+    expect(home.body).toContain('Please register your household by January 3, 2027, so we can finalize the best venue for our community.');
     await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
     const [reseeded] = await database.db.select().from(events).where(eq(events.slug, 'pongal-2027'));
     expect(reseeded.registrationDeadlineDate).toBe('2027-01-03');
