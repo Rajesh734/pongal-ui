@@ -49,24 +49,6 @@
           </div>
 <% if (it.errors.householdPriorities) { %><p class="field-error" role="alert"><%= it.errors.householdPriorities %></p><% } %>
         </fieldset>
-        <fieldset class="field">
-          <legend><%= it.t('Comfortable Ticket Price per Adult') %></legend>
-          <div class="choices">
-<% it.feedback.adult_ticket_prices.forEach((option) => { %>
-            <label class="choice"><input type="radio" name="adultTicketPrice" value="<%= option.code %>"<% if (it.values.adultTicketPrice === option.code) { %> checked<% } %>> <span><%= it.t(option.label) %></span></label>
-<% }) %>
-          </div>
-<% if (it.errors.adultTicketPrice) { %><p class="field-error" role="alert"><%= it.errors.adultTicketPrice %></p><% } %>
-        </fieldset>
-        <fieldset class="field">
-          <legend><%= it.t('Comfortable Ticket Price per Child') %></legend>
-          <div class="choices">
-<% it.feedback.child_ticket_prices.forEach((option) => { %>
-            <label class="choice"><input type="radio" name="childTicketPrice" value="<%= option.code %>"<% if (it.values.childTicketPrice === option.code) { %> checked<% } %>> <span><%= it.t(option.label) %></span></label>
-<% }) %>
-          </div>
-<% if (it.errors.childTicketPrice) { %><p class="field-error" role="alert"><%= it.errors.childTicketPrice %></p><% } %>
-        </fieldset>
         <fieldset class="feedback-venue-group">
           <legend><%= it.t('Optional Venue Suggestion') %></legend>
           <div class="field">

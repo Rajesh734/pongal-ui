@@ -76,6 +76,10 @@ describe('feedback page and submissions', () => {
       expect(page.body).toContain('name="submissionTiming"');
       expect(page.body).toContain('name="householdPriorities"');
       expect(page.body).toContain('name="estimatedVenueRentalPrice"');
+      expect(page.body).not.toContain('name="adultTicketPrice"');
+      expect(page.body).not.toContain('name="childTicketPrice"');
+      expect(page.body).not.toContain(t('Comfortable Ticket Price per Adult'));
+      expect(page.body).not.toContain(t('Comfortable Ticket Price per Child'));
     }
 
     const home = await ctx.app.inject('/');
@@ -85,7 +89,10 @@ describe('feedback page and submissions', () => {
   it('persists valid guest feedback and stores only a hashed client IP', async () => {
     await setup();
     const page = await ctx.app.inject('/feedback');
-    const response = await submit(page, validFeedback());
+    const form = validFeedback();
+    delete form.adultTicketPrice;
+    delete form.childTicketPrice;
+    const response = await submit(page, form);
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('Thank you for sharing your feedback.');
@@ -96,8 +103,8 @@ describe('feedback page and submissions', () => {
       email: 'priya@example.com',
       registrationStatus: 'already_registered',
       householdPriorities: ['ticket_price_value', 'parking_availability'],
-      adultTicketPrice: 'usd_35',
-      childTicketPrice: 'flexible',
+      adultTicketPrice: null,
+      childTicketPrice: null,
       suggestedVenueName: 'Community Hall, Exeter',
       estimatedVenueRentalPrice: 500,
       venueNotes: 'Comfortable seating and parking nearby.',

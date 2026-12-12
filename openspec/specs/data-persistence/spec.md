@@ -73,7 +73,7 @@ Emails SHALL be trimmed and stored in lower case, and two emails that differ onl
 - **THEN** the existing household is found and no second household is created
 
 ### Requirement: Feedback submissions persist for organizers
-The system SHALL store each accepted feedback response in `feedback_submissions`, including submission timing, optional contact and registration details, household priorities, ticket-price preferences, venue suggestion and rental estimate, venue notes, required feedback text, nullable `user_id` linked to `households.id`, a SHA-256 client-IP hash, and creation time. Raw client IP addresses MUST NOT be stored.
+The system SHALL store each accepted feedback response in `feedback_submissions`, including submission timing, optional contact and registration details, household priorities, nullable ticket-price preference columns for compatibility with existing submissions, venue suggestion and rental estimate, venue notes, required feedback text, nullable `user_id` linked to `households.id`, a SHA-256 client-IP hash, and creation time. Raw client IP addresses MUST NOT be stored.
 
 #### Scenario: Guest feedback is saved
 - **WHEN** an anonymous visitor submits valid feedback

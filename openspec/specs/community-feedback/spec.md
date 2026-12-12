@@ -19,11 +19,16 @@ The public site SHALL provide `/feedback` for anonymous visitors and signed-in h
 - **THEN** its profile name and email prefill the optional fields and its accepted response is associated with its household account
 
 ### Requirement: Form captures planning and review details
-The form SHALL require submission timing (before event or after event) and free-text suggestions (maximum 2,000 characters). It SHALL also provide optional name (maximum 100), email (valid and maximum 150), registration status, multi-select household priorities, adult and child ticket-price preferences, venue name (maximum 150), non-negative approximate venue rental price, and venue notes (maximum 300). The venue suggestion controls MUST be visually grouped.
+The form SHALL require submission timing (before event or after event) and free-text suggestions (maximum 2,000 characters). It SHALL also provide optional name (maximum 100), email (valid and maximum 150), registration status, multi-select household priorities, venue name (maximum 150), non-negative approximate venue rental price, and venue notes (maximum 300). The venue suggestion controls MUST be visually grouped. Adult and child ticket-price columns MUST remain nullable for existing stored submissions, but the pricing questions MUST NOT be shown on the public form or be required by submission validation.
 
-#### Scenario: Visitor provides optional venue and price preferences
+#### Scenario: Visitor provides optional venue suggestions
 - **WHEN** a visitor submits valid optional fields along with required timing and feedback text
-- **THEN** the selected prices, venue estimate, notes, and other values are persisted
+- **THEN** the venue estimate, notes, and other values are persisted, while adult and child ticket-price preferences may remain null
+
+#### Scenario: Legacy ticket-price values remain compatible
+- **GIVEN** a stored feedback submission has adult or child ticket-price preferences
+- **WHEN** an organizer views the feedback table
+- **THEN** the stored preferences remain available, although the public form no longer asks for them
 
 #### Scenario: Invalid required or bounded value
 - **WHEN** a visitor omits timing or feedback text, supplies an invalid email or option, or exceeds a field limit
