@@ -64,3 +64,32 @@ registration:
     - { code: photography, label: "Photography" }
     - { code: cleanup, label: "Cleanup" }
     - { code: music_dj, label: "Music/DJ" }
+feedback:
+  enabled: true
+  submission_timing:
+    - { code: before_event, label: "Before Event (Planning & Venue Ideas)" }
+    - { code: after_event, label: "After Event (Celebration Review)" }
+  registration_status:
+    - { code: already_registered, label: "Already Registered" }
+    - { code: planning_to_register, label: "Planning to Register" }
+    - { code: feedback_only, label: "Sharing Feedback Only" }
+  household_priorities:
+    - { code: ticket_price_value, label: "Ticket Price / Value" }
+    - { code: location_driving_distance, label: "Location & Driving Distance" }
+    - { code: hall_comfort_seating, label: "Hall Comfort & Seating" }
+    - { code: parking_availability, label: "Parking Availability" }
+    - { code: food_catering, label: "Food & Catering" }
+    - { code: cultural_stage_sound, label: "Cultural Stage & Sound" }
+  adult_ticket_prices:
+    - { code: usd_30, label: "$30" }
+    - { code: usd_35, label: "$35" }
+    - { code: flexible, label: "Flexible" }
+  child_ticket_prices:
+    - { code: usd_20, label: "$20" }
+    - { code: usd_25, label: "$25" }
+    - { code: flexible, label: "Flexible" }
+  name_max: 100
+  email_max: 150
+  venue_name_max: 150
+  venue_notes_max: 300
+  suggestions_max: 2000

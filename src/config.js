@@ -89,6 +89,7 @@ function describeIssue(issue, raw) {
 export function loadConfig(env = process.env) {
   const raw = {};
   for (const name of NAMES) raw[name] = resolve(env, name);
+  raw.TURNSTILE_SECRET ??= resolve(env, 'TURNSTILE_SECRET_KEY');
   const result = schema.safeParse(raw);
   if (!result.success) {
     throw new ConfigError(result.error.issues.map((issue) => describeIssue(issue, raw)).join('\n'));

@@ -25,6 +25,11 @@ describe('config', () => {
     expect(config.TURNSTILE_SECRET).toBe('from-file');
   });
 
+  it('accepts TURNSTILE_SECRET_KEY as the Turnstile secret environment alias', () => {
+    expect(loadConfig({ ...BASE, TURNSTILE_SECRET_KEY: 'from-key-env' }).TURNSTILE_SECRET).toBe('from-key-env');
+    expect(loadConfig({ ...BASE, TURNSTILE_SECRET_KEY_FILE: secretFile('from-key-file') }).TURNSTILE_SECRET).toBe('from-key-file');
+  });
+
   it('Secret file missing', () => {
     expect(() => loadConfig({ DB_DRIVER: 'pglite', EDIT_TOKEN_KEY_FILE: '/run/secrets/missing' })).toThrow(
       'Cannot read secret file for EDIT_TOKEN_KEY: /run/secrets/missing',

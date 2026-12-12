@@ -79,4 +79,5 @@
       <p><a class="button" href="/register/access/<%= it.requestToken %>?later=1"><%= it.t('Save registration and pay later') %></a></p>
       <p><%= it.t('Your entry pass will be available after payment is confirmed.') %></p>
     <% } %>
+      <p class="muted"><%= it.t('Have a suggestion for Pongal 2027?') %> <a href="/feedback"><%= it.t('Share your feedback') %></a>.</p>
     </section>

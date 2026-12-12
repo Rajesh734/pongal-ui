@@ -3,7 +3,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/server.js';
 import { loadEventConfigs } from '../src/core/event-config.js';
 import { seedEvents } from '../src/db/seed-events.js';
-import { changeHistory, checkInPermissions, events, registrationPasses, registrationPayments, registrationPerformances, registrations } from '../src/db/schema/index.js';
+import { changeHistory, checkInPermissions, events, feedbackSubmissions, registrationPasses, registrationPayments, registrationPerformances, registrations } from '../src/db/schema/index.js';
 import { eq } from 'drizzle-orm';
 import { createRegistration, declarePaymentSent } from '../src/modules/registration/service.js';
 import { revealProtectedPass } from '../src/modules/registration/pass-tokens.js';
@@ -92,7 +92,7 @@ describe('organizer portal reports', () => {
     await setup();
     const home = await app.inject({ url: '/admin', headers: adminHeaders() });
     expect(home.statusCode).toBe(200);
-    for (const route of ['/admin/registrations', '/admin/registration-deadline', '/admin/cultural-program', '/admin/payments', '/admin/volunteers', '/admin/check-in-access']) {
+    for (const route of ['/admin/registrations', '/admin/registration-deadline', '/admin/cultural-program', '/admin/payments', '/admin/volunteers', '/admin/feedback', '/admin/check-in-access']) {
       expect(home.body).toContain(route);
     }
     expect(home.body).toContain('aria-label="Organizer navigation"');
@@ -113,6 +113,37 @@ describe('organizer portal reports', () => {
     expect(pending.body).not.toContain('<th>Email</th>');
     const confirmed = await app.inject({ url: '/admin/registrations?event=pongal-2027&status=confirmed', headers: adminHeaders() });
     expect(confirmed.body).toContain('No registrations match these filters.');
+  });
+
+  it('restricts feedback submissions to organizers and displays submitted venue and ticket preferences', async () => {
+    await setup();
+    await database.db.insert(feedbackSubmissions).values({
+      submissionTiming: 'before_event',
+      name: 'Priya Raman',
+      email: 'priya@example.com',
+      registrationStatus: 'planning_to_register',
+      householdPriorities: ['parking_availability', 'ticket_price_value'],
+      adultTicketPrice: 'usd_35',
+      childTicketPrice: 'usd_25',
+      suggestedVenueName: 'Community Hall, Exeter',
+      estimatedVenueRentalPrice: 725.5,
+      venueNotes: 'Parking nearby.',
+      suggestionsFeedback: 'Please keep the venue comfortable.',
+      clientIpHash: 'a'.repeat(64),
+    });
+
+    const denied = await app.inject('/admin/feedback');
+    expect(denied.statusCode).toBe(403);
+    const page = await app.inject({ url: '/admin/feedback', headers: adminHeaders() });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('<a href="/admin/feedback" aria-current="page">Feedback submissions</a>');
+    expect(page.body).toContain('Priya Raman');
+    expect(page.body).not.toContain('parking_availability');
+    expect(page.body).toContain('Parking Availability');
+    expect(page.body).toContain('Community Hall, Exeter');
+    expect(page.body).toContain('$725.50');
+    expect(page.body).toContain('Please keep the venue comfortable.');
+    expect(page.body).not.toContain('a'.repeat(64));
   });
 
   it('lets organizers update the registration deadline and records the change', async () => {

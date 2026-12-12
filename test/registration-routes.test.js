@@ -609,6 +609,7 @@ describe('registration routes', () => {
     const status = await app.inject(response.headers.location);
     expect(status.statusCode).toBe(200);
     expect(status.body).toContain('Your registration is saved. Payment is pending.');
+    expect(status.body).toContain('<a href="/feedback">Share your feedback</a>');
     expect(status.body).toContain('Required fields are marked with an asterisk (*)');
     expect(status.body).toContain('id="payerName" name="payerName" required');
     expect(status.body).toContain('<label for="payerName">Name shown on the Zelle payment <span class="required-marker" aria-hidden="true">*</span></label>');

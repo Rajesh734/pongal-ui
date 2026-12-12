@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how community events (one per year's celebration) and their survey settings are described in configuration files, validated, stored for history, and used to decide whether a survey is open.
+Defines how community events (one per year's celebration) and their survey, registration, and feedback settings are described in configuration files, validated, stored for history, and used by the portal.
 
 ## Requirements
 
@@ -72,6 +72,13 @@ The Pongal 2027 venue configuration SHALL provide a non-empty venue name and exp
 #### Scenario: Venue is awaiting registration and attendee feedback
 - **WHEN** `pongal-2027.yaml` is loaded
 - **THEN** its venue name is "Venue to be decided", its note explains that location selection depends on registered headcount and attendee feedback for comfort and value, and it has no address or landmark
+
+### Requirement: Feedback choices are event-configured
+Pongal 2027 configuration SHALL enable community feedback and define the submission timing, registration status, household priorities, adult and child ticket-price choices, and text-length limits used by the `/feedback` form.
+
+#### Scenario: Configured feedback form
+- **WHEN** the Pongal 2027 event configuration is loaded
+- **THEN** feedback is enabled with planning and post-event timing choices, the specified registration and household-priority choices, adult prices of $30 and $35, child prices of $20 and $25, and the agreed text limits
 
 ### Requirement: Past events kept when their file is removed
 Removing an event file MUST NOT remove or change the stored event, its days or anything linked to it.

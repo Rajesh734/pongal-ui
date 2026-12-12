@@ -1,0 +1,46 @@
+<% layout('../../survey/views/layout', { title: it.title }) %>
+    <section class="card">
+      <h1><%= it.t('Feedback submissions') %></h1>
+<% if (!it.rows.length) { %>
+      <p class="muted"><%= it.t('No feedback submissions have been received yet.') %></p>
+<% } else { %>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th><%= it.t('Submitted') %></th>
+              <th><%= it.t('Submission Timing') %></th>
+              <th><%= it.t('Your Name') %></th>
+              <th><%= it.t('Email Address') %></th>
+              <th><%= it.t('Registration Status') %></th>
+              <th><%= it.t('Household Priorities') %></th>
+              <th><%= it.t('Adult Ticket Price') %></th>
+              <th><%= it.t('Child Ticket Price') %></th>
+              <th><%= it.t('Venue Suggestion') %></th>
+              <th><%= it.t('Estimated Venue Rental Price ($)') %></th>
+              <th><%= it.t('Venue Notes / Capacity / Contact') %></th>
+              <th><%= it.t('Your Suggestions & Feedback') %></th>
+            </tr>
+          </thead>
+          <tbody>
+<% it.rows.forEach((row) => { %>
+            <tr>
+              <td><%= new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' }).format(row.createdAt) %></td>
+              <td><%= it.t(row.submissionTiming === 'before_event' ? 'Before Event (Planning & Venue Ideas)' : 'After Event (Celebration Review)') %></td>
+              <td><%= row.name ?? '' %></td>
+              <td><%= row.email ?? '' %></td>
+              <td><%= row.registrationStatus ? it.t(({ already_registered: 'Already Registered', planning_to_register: 'Planning to Register', feedback_only: 'Sharing Feedback Only' })[row.registrationStatus]) : '' %></td>
+              <td><%= row.householdPriorities.map((code) => it.t(({ ticket_price_value: 'Ticket Price / Value', location_driving_distance: 'Location & Driving Distance', hall_comfort_seating: 'Hall Comfort & Seating', parking_availability: 'Parking Availability', food_catering: 'Food & Catering', cultural_stage_sound: 'Cultural Stage & Sound' })[code] ?? code)).join(', ') %></td>
+              <td><%= row.adultTicketPrice ? it.t(({ usd_30: '$30', usd_35: '$35', flexible: 'Flexible' })[row.adultTicketPrice] ?? row.adultTicketPrice) : '' %></td>
+              <td><%= row.childTicketPrice ? it.t(({ usd_20: '$20', usd_25: '$25', flexible: 'Flexible' })[row.childTicketPrice] ?? row.childTicketPrice) : '' %></td>
+              <td><%= row.suggestedVenueName ?? '' %></td>
+              <td><%= row.estimatedVenueRentalPrice == null ? '' : `$${Number(row.estimatedVenueRentalPrice).toFixed(2)}` %></td>
+              <td><%= row.venueNotes ?? '' %></td>
+              <td><%= row.suggestionsFeedback %></td>
+            </tr>
+<% }) %>
+          </tbody>
+        </table>
+      </div>
+<% } %>
+    </section>

@@ -30,16 +30,24 @@ The root route SHALL render the Pongal event Home page with event details and a 
 - **WHEN** a visitor opens the Home page
 - **THEN** the "Register Early" prompt uses the updated deadline instead of a hard-coded date
 
+#### Scenario: Home callout opens feedback
+- **WHEN** a visitor selects "Share Your Suggestions" in the Home page venue callout
+- **THEN** the visitor is taken directly to `/feedback`
+
+#### Scenario: Registration confirmation offers feedback
+- **WHEN** a visitor views the saved registration confirmation
+- **THEN** a subtle link offers a way to share feedback at `/feedback`
+
 ### Requirement: Portal navigation exposes the agreed pages
-The public navigation SHALL include Home, Register, and About. On admin pages, the header navigation SHALL show the organizer links instead of the public links. On narrow screens the header links SHALL move into a three-line menu icon at the top left. Open menus MUST close when the visitor clicks or taps outside them or presses Escape. The navigation MUST NOT expose the existing interest survey.
+The public navigation SHALL include Home, About, Register, and Feedback. On admin pages, the header navigation SHALL show the organizer links instead of the public links. On narrow screens the header links SHALL move into a three-line menu icon at the top left. Open menus MUST close when the visitor clicks or taps outside them or presses Escape. The navigation MUST NOT expose the existing interest survey.
 
 #### Scenario: Signed-out visitor sees navigation
 - **WHEN** a signed-out visitor opens the Home page
-- **THEN** navigation offers Home, Register, and About, and there is no Interest Survey link
+- **THEN** navigation offers Home, About, Register, and Feedback, and there is no Interest Survey link
 
 #### Scenario: Mobile visitor uses the menu
 - **WHEN** a visitor opens the site on a 360 px wide screen
-- **THEN** a three-line menu icon at the top left reveals Home, About, and Register without horizontal scrolling
+- **THEN** a three-line menu icon at the top left reveals Home, About, Register, and Feedback without horizontal scrolling
 
 #### Scenario: Visitor dismisses an open menu
 - **WHEN** the navigation or account menu is open and the visitor clicks outside it or presses Escape

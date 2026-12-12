@@ -8,6 +8,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   text,
   primaryKey,
@@ -218,6 +219,44 @@ export const registrations = pgTable(
     ),
     uniqueIndex('ux_registrations_active').on(t.eventId, t.householdId).where(sql`${t.deletedAt} is null`),
     index('registrations_event_status_idx').on(t.eventId, t.status),
+  ],
+);
+
+export const feedbackSubmissions = pgTable(
+  'feedback_submissions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    submissionTiming: text('submission_timing').notNull(),
+    name: text('name'),
+    email: text('email'),
+    registrationStatus: text('registration_status'),
+    householdPriorities: text('household_priorities').array().notNull().default(sql`'{}'::text[]`),
+    adultTicketPrice: text('adult_ticket_price'),
+    childTicketPrice: text('child_ticket_price'),
+    suggestedVenueName: text('suggested_venue_name'),
+    estimatedVenueRentalPrice: numeric('estimated_venue_rental_price', { precision: 12, scale: 2, mode: 'number' }),
+    venueNotes: text('venue_notes'),
+    suggestionsFeedback: text('suggestions_feedback').notNull(),
+    userId: uuid('user_id').references(() => households.id),
+    clientIpHash: text('client_ip_hash').notNull(),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('feedback_submissions_timing_check', sql`${t.submissionTiming} in ('before_event','after_event')`),
+    check(
+      'feedback_submissions_registration_status_check',
+      sql`${t.registrationStatus} is null or ${t.registrationStatus} in ('already_registered','planning_to_register','feedback_only')`,
+    ),
+    check('feedback_submissions_adult_ticket_price_check', sql`${t.adultTicketPrice} is null or ${t.adultTicketPrice} in ('usd_30','usd_35','flexible')`),
+    check('feedback_submissions_child_ticket_price_check', sql`${t.childTicketPrice} is null or ${t.childTicketPrice} in ('usd_20','usd_25','flexible')`),
+    check('feedback_submissions_name_check', sql`${t.name} is null or char_length(${t.name}) <= 100`),
+    check('feedback_submissions_email_check', sql`${t.email} is null or char_length(${t.email}) <= 150`),
+    check('feedback_submissions_venue_name_check', sql`${t.suggestedVenueName} is null or char_length(${t.suggestedVenueName}) <= 150`),
+    check('feedback_submissions_venue_notes_check', sql`${t.venueNotes} is null or char_length(${t.venueNotes}) <= 300`),
+    check('feedback_submissions_suggestions_check', sql`char_length(${t.suggestionsFeedback}) between 1 and 2000`),
+    check('feedback_submissions_rental_price_check', sql`${t.estimatedVenueRentalPrice} is null or ${t.estimatedVenueRentalPrice} >= 0`),
+    check('feedback_submissions_client_ip_hash_check', sql`${t.clientIpHash} ~ '^[0-9a-f]{64}$'`),
+    index('feedback_submissions_created_at_idx').on(t.createdAt),
   ],
 );
 

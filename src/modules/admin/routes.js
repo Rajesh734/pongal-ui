@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { ADMIN_ACCESS_DENIED, ADMIN_ACCESS_UNAVAILABLE, ADMIN_DEV_WARNING, ADMIN_DISABLED_WARNING, AdminAccessError, createAdminVerifier } from './auth.js';
 import { surveyState } from '../../core/survey-state.js';
 import { countActiveResponses, findEventBySlug, listEvents } from '../survey/repo.js';
@@ -6,7 +6,7 @@ import { listSurveyExportRows, surveyCsv } from '../survey/export.js';
 import { isValidLocalDate, timestampInZone } from '../../core/time.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
 import { inTransaction, writeHistory } from '../../db/history.js';
-import { events as eventTable } from '../../db/schema/index.js';
+import { events as eventTable, feedbackSubmissions } from '../../db/schema/index.js';
 import { buildCulturalPerformanceSchema } from '../../shared/registration-schema.js';
 import {
   CulturalProgramError,
@@ -279,6 +279,16 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
       .header('cache-control', 'no-store')
       .header('content-disposition', `attachment; filename="${filename}"`)
       .send(registrationCsv(event, rows));
+  });
+
+  app.get('/feedback', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const rows = await db.select().from(feedbackSubmissions).orderBy(desc(feedbackSubmissions.createdAt));
+    return reply.view('modules/admin/views/feedback.eta', {
+      title: request.t('Feedback submissions'),
+      adminEmail: request.adminEmail,
+      rows,
+    });
   });
 
   app.get('/events/:event/responses.csv', async (request, reply) => {

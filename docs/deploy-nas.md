@@ -289,7 +289,7 @@ curl --max-time 5 http://<nas-ip>:3101/healthz   # from another LAN device: must
 curl http://localhost:3101/healthz              # on the NAS itself: {"status":"ok","db":"ok"}
 ```
 
-On the NAS, check that no secret appears in the container settings (only `*_FILE` paths for `DATABASE_PASSWORD`, `QR_PASS_ENCRYPTION_KEY`, `EDIT_TOKEN_KEY`, `TURNSTILE_SECRET` and `SMTP_PASS`):
+On the NAS, check that no secret appears in the container settings (only `*_FILE` paths for `DATABASE_PASSWORD`, `QR_PASS_ENCRYPTION_KEY`, `EDIT_TOKEN_KEY`, `TURNSTILE_SECRET_KEY` (or legacy `TURNSTILE_SECRET`) and `SMTP_PASS`):
 
 ```sh
 docker inspect community-site-prod --format '{{range .Config.Env}}{{println .}}{{end}}'

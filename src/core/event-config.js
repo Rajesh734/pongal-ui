@@ -69,6 +69,19 @@ export const eventConfigSchema = z
       zelle_phone: e164Phone,
       volunteer_roles: options,
     }).optional(),
+    feedback: z.object({
+      enabled: z.boolean(),
+      submission_timing: options,
+      registration_status: options,
+      household_priorities: options,
+      adult_ticket_prices: options,
+      child_ticket_prices: options,
+      name_max: positiveInt,
+      email_max: positiveInt,
+      venue_name_max: positiveInt,
+      venue_notes_max: positiveInt,
+      suggestions_max: positiveInt,
+    }).optional(),
   })
   .superRefine((cfg, ctx) => {
     if (cfg.slug === 'pongal-2027' && !cfg.venue) {
@@ -76,6 +89,9 @@ export const eventConfigSchema = z
     }
     if (cfg.slug === 'pongal-2027' && cfg.venue && !cfg.venue.note) {
       ctx.addIssue({ code: 'custom', path: ['venue', 'note'], message: 'is required for Pongal 2027' });
+    }
+    if (cfg.slug === 'pongal-2027' && !cfg.feedback?.enabled) {
+      ctx.addIssue({ code: 'custom', path: ['feedback'], message: 'enabled feedback settings are required for Pongal 2027' });
     }
     if (!isValidTimeZone(cfg.timezone)) {
       ctx.addIssue({ code: 'custom', path: [], message: `timezone '${cfg.timezone}' is not a valid IANA timezone` });
@@ -98,6 +114,15 @@ export const eventConfigSchema = z
       for (const { code: roleCode } of cfg.registration.volunteer_roles) {
         if (seen.has(roleCode)) ctx.addIssue({ code: 'custom', path: [], message: `duplicate code '${roleCode}' in registration.volunteer_roles` });
         seen.add(roleCode);
+      }
+    }
+    if (cfg.feedback) {
+      for (const list of ['submission_timing', 'registration_status', 'household_priorities', 'adult_ticket_prices', 'child_ticket_prices']) {
+        const seen = new Set();
+        for (const { code: value } of cfg.feedback[list]) {
+          if (seen.has(value)) ctx.addIssue({ code: 'custom', path: [], message: `duplicate code '${value}' in feedback.${list}` });
+          seen.add(value);
+        }
       }
     }
   });

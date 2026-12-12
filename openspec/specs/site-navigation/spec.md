@@ -20,7 +20,7 @@ The header SHALL keep the site identity centered in the header at every screen w
 - **THEN** the menu button is hidden, the links appear in a row under the header, the identity stays centered, and the account button stays at the top right
 
 ### Requirement: Navigation links
-Public pages SHALL offer Home, About and Register. Organizer pages SHALL offer Dashboard, Registrations, Payments, Volunteers, Check-in Access, Scan Passes and Public site, and mark the current page with `aria-current="page"`.
+Public pages SHALL offer Home, About, Register and Feedback. Organizer pages SHALL offer Dashboard, Registrations, Payments, Volunteers, Feedback submissions, Check-in Access, Scan Passes and Public site, and mark the current page with `aria-current="page"`.
 
 #### Scenario: Organizer navigation
 - **WHEN** an organizer opens `/admin/payments`

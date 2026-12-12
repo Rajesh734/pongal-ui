@@ -25,6 +25,7 @@ import { adminRoutes } from './modules/admin/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { findHouseholdSession } from './modules/auth/service.js';
 import { registrationRoutes } from './modules/registration/routes.js';
+import { feedbackRoutes } from './modules/feedback/routes.js';
 import { messages } from './shared/survey-messages.js';
 import { resolveLocale, LANGUAGE_UNAVAILABLE } from './core/locale.js';
 import { LOCALES, translatorFor } from './shared/i18n/index.js';
@@ -159,6 +160,7 @@ export async function buildApp(config, { database, logStream, logLevel, now, fet
     await app.register(authRoutes, { db: database.db, config, jwks, mailer, now });
     await app.register(registrationRoutes, { db: database.db, config, mailer, now });
     await app.register(surveyRoutes, { db: database.db, config, now, fetchImpl, mailer });
+    await app.register(feedbackRoutes, { db: database.db, config, fetchImpl });
   }
   return app;
 }
