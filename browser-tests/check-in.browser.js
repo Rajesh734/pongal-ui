@@ -221,6 +221,48 @@ test('signed-in account dropdown exposes profile and logout', async ({ page }) =
   await expect(page).toHaveURL(`${baseUrl}/`);
 });
 
+test('mobile cultural performance controls enforce limits and fit the viewport', async ({ page }) => {
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`${baseUrl}/register`);
+  expect(await page.evaluate(() => isSecureContext)).toBe(true);
+
+  const performanceList = page.locator('#performance-list');
+  const addPerformanceButton = page.getByRole('button', { name: 'Add performance' });
+  const soloLimit = await performanceList.getAttribute('data-limit-solo');
+  const smallGroupLimit = await performanceList.getAttribute('data-limit-small');
+  const largeGroupLimit = await performanceList.getAttribute('data-limit-large');
+  await addPerformanceButton.click();
+  await expect(page.locator('.performance-row')).toHaveCount(1);
+  const performerCount = page.locator('[name="performanceParticipantCount"]').first();
+  const duration = page.locator('[name="performanceDuration"]').first();
+  const durationHint = page.locator('[data-duration-hint]').first();
+  await performerCount.fill('1');
+  await expect(duration).toHaveAttribute('max', soloLimit);
+  await expect(durationHint).toHaveText(`Up to ${soloLimit} minutes for a solo.`);
+  await performerCount.fill('3');
+  await expect(duration).toHaveAttribute('max', smallGroupLimit);
+  await expect(durationHint).toHaveText(`Up to ${smallGroupLimit} minutes for 2-4 performers.`);
+  await performerCount.fill('5');
+  await expect(duration).toHaveAttribute('max', largeGroupLimit);
+  await expect(durationHint).toHaveText(`Up to ${largeGroupLimit} minutes for 5 or more performers.`);
+  await addPerformanceButton.click();
+  await expect(page.locator('.performance-row')).toHaveCount(2);
+  await expect(addPerformanceButton).toBeHidden();
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(360);
+  const performanceTitle = performanceList.locator('[name="performanceTitle"]').first();
+  const compereIntroduction = performanceList.locator('[name="performanceIntroduction"]').first();
+  await performanceTitle.fill('Family Dance');
+  await duration.fill('5');
+  await compereIntroduction.focus();
+  await performanceTitle.focus();
+  await expect(compereIntroduction).toHaveAttribute('aria-invalid', 'false');
+  await page.locator('[data-remove-performance]').nth(1).click();
+  await page.locator('[data-remove-performance]').first().click();
+  await expect(page.locator('.performance-row')).toHaveCount(0);
+  await expect(addPerformanceButton).toBeVisible();
+});
+
 test('registration validates on blur, hides volunteering for minors, and continues to payment', async ({ page }) => {
   await page.context().clearCookies();
   await page.setViewportSize({ width: 360, height: 800 });
@@ -287,12 +329,12 @@ test('registration validates on blur, hides volunteering for minors, and continu
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(360);
 
   await page.getByRole('button', { name: 'Continue to payment instructions' }).click();
-  await expect(page).toHaveURL(/\/register\/access\/[A-Za-z0-9_-]{43}$/);
+  await expect(page).toHaveURL(/\/register\/access\/[A-Za-z0-9_-]{43}(?:\?email=not-sent)?$/);
   await expect(page.getByText('Payment is pending.')).toBeVisible();
   const accessUrl = page.url();
   await page.getByRole('link', { name: 'Save registration and pay later' }).click();
   await expect(page).toHaveURL(/\?later=1$/);
-  await expect(page.getByRole('status')).toContainText('Your registration is saved and payment is still pending.');
+  await expect(page.getByText('Your registration is saved and payment is still pending.', { exact: false })).toBeVisible();
 
   await page.goto(accessUrl);
   await page.getByLabel('Name shown on the Zelle payment').fill('Arun Test');
@@ -300,7 +342,7 @@ test('registration validates on blur, hides volunteering for minors, and continu
   await page.getByLabel('I sent this payment').check();
   await page.getByRole('button', { name: 'Submit payment details' }).click();
   await expect(page).toHaveURL(/\?payment=sent$/);
-  await expect(page.getByRole('status')).toContainText('Do not pay again.');
+  await expect(page.getByRole('status').filter({ hasText: 'Payment marked as sent.' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText('To pay now, send your Zelle payment');
   await expect(page.locator('body')).toContainText('Your registration status and QR code will be completed after an organizer confirms the payment.');
 });

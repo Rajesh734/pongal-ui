@@ -21,6 +21,10 @@ describe('event config', () => {
 
   it('accepts the agreed pongal-2027 values', () => {
     const { config, surveyOpensAt, surveyClosesAt } = parseEventConfig(source, FILE);
+    expect(config.venue).toEqual({
+      name: 'Venue to be decided',
+      note: 'Location will be finalized based on registered headcount and attendee feedback for comfort and value.',
+    });
     expect(surveyOpensAt.toISOString()).toBe('2026-11-21T01:00:00.000Z');
     expect(surveyClosesAt.toISOString()).toBe('2026-11-25T04:59:00.000Z');
     expect(config.survey.likelihood_weights).toEqual({ definitely: 1, likely: 0.75, maybe: 0.4 });
@@ -32,6 +36,7 @@ describe('event config', () => {
     expect(config.survey.max_total_people).toBe(15);
     expect(config.survey.comments_max).toBe(500);
     expect(config.registration.prices_cents).toEqual({ age_11_plus: 3500, age_5_to_10: 2500, under_5: 0 });
+    expect(config.registration.deadline).toBe('2026-12-20');
     expect(config.registration.performance_duration_minutes).toEqual({ solo: 4, group_2_to_4: 5, group_5_plus: 7 });
     expect(config.registration.max_performances).toBe(2);
     expect(config.registration.zelle_phone).toBe('+16039700000');
@@ -40,9 +45,32 @@ describe('event config', () => {
     ]);
   });
 
+  it('requires the Pongal venue note but allows an unconfirmed venue without address details', () => {
+    expect(() => parseEventConfig(source.replace(/  note: "Location will be finalized[^\n]*\n/, ''), FILE))
+      .toThrow(new RegExp(`${FILE}: venue\\.note`));
+    const { config } = parseEventConfig(source, FILE);
+    expect(config.venue).not.toHaveProperty('address');
+    expect(config.venue).not.toHaveProperty('landmark');
+  });
+
+  it('allows another event to omit venue details', () => {
+    const futureEvent = source
+      .replace('slug: pongal-2027', 'slug: harvest-2028')
+      .replace(
+        'venue:\n  name: "Venue to be decided"\n  note: "Location will be finalized based on registered headcount and attendee feedback for comfort and value."\n',
+        '',
+      );
+    expect(parseEventConfig(futureEvent, 'config/events/harvest-2028.yaml').config.venue).toBeUndefined();
+  });
+
   it('rejects duplicate registration volunteer role codes', () => {
     const bad = source.replace('- { code: music_dj, label: "Music/DJ" }', '- { code: cleanup, label: "Music/DJ" }');
     expect(() => parseEventConfig(bad, FILE)).toThrow(`${FILE}: duplicate code 'cleanup' in registration.volunteer_roles`);
+  });
+
+  it('rejects an invalid registration deadline date', () => {
+    const bad = source.replace('deadline: 2026-12-20', 'deadline: 2026-02-30');
+    expect(() => parseEventConfig(bad, FILE)).toThrow(`${FILE}: registration.deadline must be a valid calendar date`);
   });
 
   it('Close before open', () => {

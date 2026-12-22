@@ -1,0 +1,86 @@
+<% layout('../../survey/views/layout', { title: it.title }) %>
+    <section class="card feedback-page">
+      <h1><%= it.title %></h1>
+      <p><%= it.t('Share your feedback to help organizers plan a comfortable, convenient, and reasonably priced Pongal celebration.') %></p>
+<% if (it.message) { %>
+      <p class="notice" role="<%= it.success ? 'status' : 'alert' %>"><%= it.message %></p>
+<% } %>
+<% if (!it.success) { %>
+      <p class="form-required-note"><%= it.t('Required fields are marked with an asterisk (*).') %></p>
+      <form method="post" action="/feedback" data-validate-on-blur>
+        <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+        <fieldset class="field">
+          <legend><%= it.t('Submission Timing') %> <span class="required-marker" aria-hidden="true">*</span></legend>
+          <div class="choices">
+<% it.feedback.submission_timing.forEach((option) => { %>
+            <label class="choice"><input type="radio" name="submissionTiming" value="<%= option.code %>" required<% if (it.values.submissionTiming === option.code) { %> checked<% } %>> <span><%= it.t(option.label) %></span></label>
+<% }) %>
+          </div>
+<% if (it.errors.submissionTiming) { %><p class="field-error" role="alert"><%= it.errors.submissionTiming %></p><% } %>
+        </fieldset>
+        <div class="form-grid">
+          <div class="field">
+            <label for="feedbackName"><%= it.t('Your Name') %></label>
+            <input id="feedbackName" name="name" maxlength="<%= it.feedback.name_max %>" value="<%= it.values.name %>"<% if (it.errors.name) { %> aria-invalid="true"<% } %>>
+<% if (it.errors.name) { %><p class="field-error" role="alert"><%= it.errors.name %></p><% } %>
+          </div>
+          <div class="field">
+            <label for="feedbackEmail"><%= it.t('Email Address') %></label>
+            <input id="feedbackEmail" name="email" type="email" maxlength="<%= it.feedback.email_max %>" value="<%= it.values.email %>"<% if (it.errors.email) { %> aria-invalid="true"<% } %>>
+<% if (it.errors.email) { %><p class="field-error" role="alert"><%= it.errors.email %></p><% } %>
+          </div>
+        </div>
+        <div class="field">
+          <label for="registrationStatus"><%= it.t('Registration Status') %></label>
+          <select id="registrationStatus" name="registrationStatus"<% if (it.errors.registrationStatus) { %> aria-invalid="true"<% } %>>
+            <option value=""><%= it.t('Select an option') %></option>
+<% it.feedback.registration_status.forEach((option) => { %>
+            <option value="<%= option.code %>"<% if (it.values.registrationStatus === option.code) { %> selected<% } %>><%= it.t(option.label) %></option>
+<% }) %>
+          </select>
+<% if (it.errors.registrationStatus) { %><p class="field-error" role="alert"><%= it.errors.registrationStatus %></p><% } %>
+        </div>
+        <fieldset class="field">
+          <legend><%= it.t('What Matters Most to Your Household?') %></legend>
+          <div class="choices">
+<% it.feedback.household_priorities.forEach((option) => { %>
+            <label class="choice"><input type="checkbox" name="householdPriorities" value="<%= option.code %>"<% if (it.values.householdPriorities.includes(option.code)) { %> checked<% } %>> <span><%= it.t(option.label) %></span></label>
+<% }) %>
+          </div>
+<% if (it.errors.householdPriorities) { %><p class="field-error" role="alert"><%= it.errors.householdPriorities %></p><% } %>
+        </fieldset>
+        <fieldset class="feedback-venue-group">
+          <legend><%= it.t('Optional Venue Suggestion') %></legend>
+          <div class="field">
+            <label for="suggestedVenueName"><%= it.t('Suggested Venue Name & City/Town') %></label>
+            <input id="suggestedVenueName" name="suggestedVenueName" maxlength="<%= it.feedback.venue_name_max %>" value="<%= it.values.suggestedVenueName %>"<% if (it.errors.suggestedVenueName) { %> aria-invalid="true"<% } %>>
+<% if (it.errors.suggestedVenueName) { %><p class="field-error" role="alert"><%= it.errors.suggestedVenueName %></p><% } %>
+          </div>
+          <div class="field">
+            <label for="estimatedVenueRentalPrice"><%= it.t('Estimated Venue Rental Price ($)') %></label>
+            <input id="estimatedVenueRentalPrice" name="estimatedVenueRentalPrice" type="number" min="0" max="9999999999.99" step="0.01" value="<%= it.values.estimatedVenueRentalPrice %>"<% if (it.errors.estimatedVenueRentalPrice) { %> aria-invalid="true"<% } %>>
+            <p class="hint"><%= it.t('Enter an approximate rental cost if known, e.g., $500') %></p>
+<% if (it.errors.estimatedVenueRentalPrice) { %><p class="field-error" role="alert"><%= it.errors.estimatedVenueRentalPrice %></p><% } %>
+          </div>
+          <div class="field">
+            <label for="venueNotes"><%= it.t('Venue Notes / Capacity / Contact') %></label>
+            <textarea id="venueNotes" name="venueNotes" maxlength="<%= it.feedback.venue_notes_max %>" rows="3"<% if (it.errors.venueNotes) { %> aria-invalid="true"<% } %>><%= it.values.venueNotes %></textarea>
+<% if (it.errors.venueNotes) { %><p class="field-error" role="alert"><%= it.errors.venueNotes %></p><% } %>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="suggestionsFeedback"><%= it.t('Your Suggestions & Feedback') %> <span class="required-marker" aria-hidden="true">*</span></label>
+          <textarea id="suggestionsFeedback" name="suggestionsFeedback" maxlength="<%= it.feedback.suggestions_max %>" rows="6" required<% if (it.errors.suggestionsFeedback) { %> aria-invalid="true"<% } %>><%= it.values.suggestionsFeedback %></textarea>
+<% if (it.errors.suggestionsFeedback) { %><p class="field-error" role="alert"><%= it.errors.suggestionsFeedback %></p><% } %>
+        </div>
+        <div class="feedback-honeypot" aria-hidden="true">
+          <label for="website_url">Website</label>
+          <input id="website_url" name="website_url" tabindex="-1" autocomplete="off">
+        </div>
+<% if (it.turnstileSiteKey) { %>
+        <div class="field"><div class="cf-turnstile" data-sitekey="<%= it.turnstileSiteKey %>"></div></div>
+<% } %>
+        <button class="button primary" type="submit"><%= it.t('Submit Feedback') %></button>
+      </form>
+<% } %>
+    </section>

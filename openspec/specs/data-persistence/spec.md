@@ -72,6 +72,22 @@ Emails SHALL be trimmed and stored in lower case, and two emails that differ onl
 - **WHEN** a lookup is made for `  Priya@Example.COM `
 - **THEN** the existing household is found and no second household is created
 
+### Requirement: Feedback submissions persist for organizers
+The system SHALL store each accepted feedback response in `feedback_submissions`, including submission timing, optional contact and registration details, household priorities, nullable ticket-price preference columns for compatibility with existing submissions, venue suggestion and rental estimate, venue notes, required feedback text, nullable `user_id` linked to `households.id`, a SHA-256 client-IP hash, and creation time. Raw client IP addresses MUST NOT be stored.
+
+#### Scenario: Guest feedback is saved
+- **WHEN** an anonymous visitor submits valid feedback
+- **THEN** all submitted fields and a client-IP hash are saved, and `user_id` is null
+
+#### Scenario: Signed-in feedback is saved
+- **GIVEN** a signed-in household submits feedback
+- **WHEN** the submission is accepted
+- **THEN** `user_id` references that household and no raw IP address is persisted
+
+#### Scenario: Organizer reviews feedback
+- **WHEN** an authenticated organizer opens `/admin/feedback`
+- **THEN** a read-only table shows submitted feedback, adult and child price preferences, and venue rental estimates
+
 ### Requirement: Timestamps stored in UTC and shown in event time
 All timestamps SHALL be stored as UTC instants and displayed in the event's timezone, defaulting to `America/New_York`.
 

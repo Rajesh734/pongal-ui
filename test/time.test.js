@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateInZone, formatInZone, localToUtc } from '../src/core/time.js';
+import { dateInZone, formatInZone, isValidLocalDate, localToUtc } from '../src/core/time.js';
 
 describe('time', () => {
   it('Display in event timezone', () => {
@@ -13,5 +13,11 @@ describe('time', () => {
 
   it('gives the calendar date in the event timezone', () => {
     expect(dateInZone(new Date('2026-11-21T03:00:00Z'), 'America/New_York')).toBe('2026-11-20');
+  });
+
+  it('validates calendar dates in the database and config format', () => {
+    expect(isValidLocalDate('2026-12-27')).toBe(true);
+    expect(isValidLocalDate('2026-02-30')).toBe(false);
+    expect(isValidLocalDate('2026-2-03')).toBe(false);
   });
 });

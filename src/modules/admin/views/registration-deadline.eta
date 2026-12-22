@@ -1,0 +1,25 @@
+<% layout('../../survey/views/layout', { title: it.title }) %>
+    <section class="card admin-home">
+      <p class="admin-banner"><%~ it.t('Signed in as {email}', { email: '<strong>' + it.esc(it.adminEmail) + '</strong>' }) %></p>
+      <h1>Registration deadline</h1>
+<% if (it.message) { %>
+      <p class="notice" role="<%= it.messageIsError ? 'alert' : 'status' %>"><%= it.message %></p>
+<% } %>
+      <p>Registrations remain open through the selected date and close at 12:00 AM on the following day in the event's timezone.</p>
+      <form method="post" action="/admin/registration-deadline">
+        <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+        <fieldset class="field">
+          <label for="deadline-event">Event</label>
+          <select id="deadline-event" name="event" required>
+<% it.events.forEach((option) => { %>
+            <option value="<%= option.slug %>" <%= option.slug === it.event.slug ? 'selected' : '' %>><%= option.name %></option>
+<% }) %>
+          </select>
+        </fieldset>
+        <fieldset class="field">
+          <label for="registration-deadline">Registration deadline</label>
+          <input id="registration-deadline" name="deadline" type="date" value="<%= it.deadlineValue %>" required>
+        </fieldset>
+        <button class="button primary" type="submit">Save deadline</button>
+      </form>
+    </section>

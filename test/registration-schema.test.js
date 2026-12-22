@@ -40,6 +40,20 @@ describe('registration schema', () => {
     expect(result.data.totalCents).toBe(6000);
   });
 
+  it('accepts optional feedback, trims it, and enforces the length limit', () => {
+    const withFeedback = validateRegistration(schema, validRegistration({ suggestions: '  A more affordable location, please.  ' }));
+    expect(withFeedback.ok).toBe(true);
+    expect(withFeedback.data.suggestions).toBe('A more affordable location, please.');
+
+    const withoutFeedback = validateRegistration(schema, validRegistration());
+    expect(withoutFeedback.ok).toBe(true);
+    expect(withoutFeedback.data.suggestions).toBeNull();
+
+    const tooLong = validateRegistration(schema, validRegistration({ suggestions: 'x'.repeat(2001) }));
+    expect(tooLong.ok).toBe(false);
+    expect(tooLong.errors.suggestions).toBe('Suggestions can be up to 2000 characters.');
+  });
+
   it('calculates the mixed-age $95 example and changes the total when an age band changes', () => {
     const attendees = [
       { ageBand: '11_plus' },
@@ -172,13 +186,27 @@ describe('registration schema', () => {
     expect(tooMany.errors.performances).toBe('A family may register up to two performances. Contact the organizers for more.');
   });
 
-  it('ignores a blank optional performance row and rejects an incomplete one', () => {
+  it('ignores a blank performance row and accepts missing optional cultural fields', () => {
     expect(validateRegistration(schema, validRegistration({ performanceTitle: [''] })).ok).toBe(true);
-    const incomplete = validateRegistration(schema, validRegistration({
+    const optionalFieldsBlank = validateRegistration(schema, validRegistration({
       performances: [{ title: 'Dance', participantNames: '', participantCount: 2, durationMinutes: 5, compereIntroduction: '' }],
     }));
-    expect(incomplete.ok).toBe(false);
-    expect(incomplete.errors.performances).toBe('Enter the performer or group name.');
+    expect(optionalFieldsBlank.ok).toBe(true);
+    expect(optionalFieldsBlank.data.performances[0]).toMatchObject({
+      participantNames: null,
+      compereIntroduction: null,
+    });
+  });
+
+  it('still requires title, performer count, and duration for each performance', () => {
+    const performance = { title: 'Dance', participantNames: null, participantCount: 2, durationMinutes: 5, compereIntroduction: null };
+    for (const incomplete of [
+      { ...performance, title: '' },
+      { ...performance, participantCount: '' },
+      { ...performance, durationMinutes: '' },
+    ]) {
+      expect(validateRegistration(schema, validRegistration({ performances: [incomplete] })).ok).toBe(false);
+    }
   });
 
   it('normalizes repeated browser form fields into attendees and performances', () => {

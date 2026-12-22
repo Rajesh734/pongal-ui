@@ -1,4 +1,5 @@
 <% layout('./layout', { title: it.title }) %>
+<% const venue = it.venue %>
     <section class="card home-page">
       <p class="home-eyebrow"><%= it.t('Pongal · Bhogi · Makar Sankranti') %></p>
       <h1><%= it.event.name %></h1>
@@ -7,11 +8,30 @@
       <p><%= it.t('The same golden season is celebrated across India: Thai Pongal in Tamil Nadu, Bhogi and Makar Sankranti in the Telugu states, and Makara Sankranti in Karnataka and Kerala. Whatever you call it, come celebrate with us!') %></p>
       <p><%= it.t('Register once for your household and add the family members who will attend.') %></p>
       <a class="button primary" href="/register"><%= it.t('Register your household') %></a>
+      <div class="registration-deadline <%= it.registrationClosed ? 'registration-deadline--closed' : '' %>" role="status">
+        <span class="registration-deadline__label"><%= it.t(it.registrationClosed ? 'Registration closed on' : 'Registration closes on') %></span>
+        <strong class="registration-deadline__date"><%= it.registrationDeadlineLabel %></strong>
+        <span><%= it.t(it.registrationClosed ? 'Online registration is closed.' : 'Registration remains open through this date and closes at midnight afterward.') %></span>
+      </div>
+
+      <aside class="venue-feedback-card" aria-labelledby="venue-feedback-heading">
+        <h2 id="venue-feedback-heading"><%= it.t('Venue Update & Community Feedback') %></h2>
+        <p><%= it.t("Thank you to everyone who shared feedback on the pros and cons of last year's venue! To clarify, our 2027 venue is still to be decided, we have not locked in last year's location.") %></p>
+        <p><%= it.t('We will select the 2027 venue based directly on our total number of registrations and your input, ensuring the space is comfortable, convenient, and reasonably priced for all families.') %></p>
+        <ul>
+          <li><strong><a href="/feedback"><%= it.t('Share Your Suggestions:') %></a></strong> <%= it.t("You are welcome to share your suggestions and feedback from last year's celebration to help us learn and plan better for Pongal 2027.") %></li>
+          <li><strong><%= it.t('Register Early:') %></strong> <%= it.t('Please register your household by {date}, so we can finalize the best venue for our community.', { date: it.registrationDeadlineLabel }) %></li>
+        </ul>
+      </aside>
 
       <h2><%= it.t('Event Agenda') %></h2>
       <div class="event-facts">
         <div class="event-fact"><span class="event-fact__icon" aria-hidden="true">📅</span><div><span class="event-fact__label"><%= it.t('Date') %></span><strong><%= it.t('Jan 16 - Saturday') %></strong></div></div>
-        <div class="event-fact"><span class="event-fact__icon" aria-hidden="true">📍</span><div><span class="event-fact__label"><%= it.t('Venue') %></span><strong><%= it.t('Venue details coming soon.') %></strong><span class="event-fact__detail"><%= it.t("We'll confirm the location soon and email you the details once it's finalized.") %></span></div></div>
+        <div class="event-fact"><span class="event-fact__icon" aria-hidden="true">📍</span><div><span class="event-fact__label"><%= it.t('Venue') %></span><strong><%= it.t(venue.name) %></strong>
+        <% if (venue.note) { %><span class="event-fact__detail"><%= it.t(venue.note) %></span><% } %>
+        <% if (venue.address) { %><span class="event-fact__detail"><span class="event-fact__label"><%= it.t('Street address') %></span><%= venue.address %></span><% } %>
+        <% if (venue.landmark) { %><span class="event-fact__detail"><span class="event-fact__label"><%= it.t('Landmark') %></span><%= venue.landmark %></span><% } %>
+        <% if (it.googleMapsUrl) { %><a href="<%= it.googleMapsUrl %>"><%= it.t('Open in Google Maps') %></a><% } %></div></div>
       </div>
       <ol class="agenda">
         <li><span class="agenda__icon" aria-hidden="true">📝</span><div><span class="agenda__time">2:00 – 3:00 PM</span><strong><%= it.t('Registration') %></strong></div></li>

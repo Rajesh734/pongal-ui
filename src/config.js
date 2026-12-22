@@ -42,8 +42,8 @@ const base = z.object({
   SMTP_HOST: text.optional(),
   SMTP_PORT: port.optional(),
   SMTP_USER: text.optional(),
-  SMTP_FROM: text.optional(),
   SMTP_PASS: text.optional(),
+  REGISTRATION_NOTIFICATION_EMAIL: z.string().trim().email().optional(),
   CF_ACCESS_TEAM_DOMAIN: text.optional(),
   CF_ACCESS_AUD: text.optional(),
   ADMIN_DEV_EMAIL: z.string().trim().email().optional(),
@@ -89,6 +89,7 @@ function describeIssue(issue, raw) {
 export function loadConfig(env = process.env) {
   const raw = {};
   for (const name of NAMES) raw[name] = resolve(env, name);
+  raw.TURNSTILE_SECRET ??= resolve(env, 'TURNSTILE_SECRET_KEY');
   const result = schema.safeParse(raw);
   if (!result.success) {
     throw new ConfigError(result.error.issues.map((issue) => describeIssue(issue, raw)).join('\n'));

@@ -1,0 +1,84 @@
+<% layout('../../survey/views/layout', { title: it.title }) %>
+    <section class="card registration-card cultural-edit-card">
+      <h1><%= it.title %></h1>
+      <p class="notice cultural-edit-guidance" role="status"><%= it.culturalEditGuidance %></p>
+    <% if (it.message) { %>
+      <p class="notice" role="<%= it.messageIsError ? 'alert' : 'status' %>"><%= it.message %></p>
+    <% } %>
+    <% if (it.culturalEditOpen) { %>
+      <p><%= it.t('Only cultural performance details can be changed here. Other registration details remain read-only.') %></p>
+      <p class="form-required-note"><%= it.t('Required fields are marked with an asterisk (*).') %></p>
+      <form method="post" action="<%= it.formAction %>" data-validate-on-blur novalidate>
+        <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+        <div id="performance-list" data-max-performances="<%= it.maxPerformances %>" data-limit-solo="<%= it.limits.solo %>" data-limit-small="<%= it.limits.group_2_to_4 %>" data-limit-large="<%= it.limits.group_5_plus %>">
+      <% it.performances.forEach((performance, index) => { %>
+          <fieldset class="field performance-row form-card">
+            <legend><%= it.t('Performance {n}', { n: index + 1 }) %></legend>
+            <input type="hidden" name="performanceId" value="<%= performance.performanceId ?? performance.id ?? '' %>">
+            <div class="form-grid">
+              <div class="form-control">
+                <label for="performanceTitle<%= index %>"><%= it.t('Performance name or type') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                <input id="performanceTitle<%= index %>" name="performanceTitle" required maxlength="150" value="<%= performance.title ?? '' %>">
+              </div>
+              <div class="form-control">
+                <label for="performanceParticipants<%= index %>"><%= it.t('Performer or group name (optional)') %></label>
+                <input id="performanceParticipants<%= index %>" name="performanceParticipants" maxlength="150" value="<%= performance.participantNames ?? '' %>">
+              </div>
+            </div>
+            <div class="form-grid form-grid--pair">
+              <div class="form-control">
+                <label for="performanceParticipantCount<%= index %>"><%= it.t('Performers') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                <input id="performanceParticipantCount<%= index %>" name="performanceParticipantCount" class="input-tiny" type="number" min="1" max="100" step="1" inputmode="numeric" required value="<%= performance.participantCount ?? '' %>">
+              </div>
+              <div class="form-control">
+                <label for="performanceDuration<%= index %>"><%= it.t('Minutes') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                <input id="performanceDuration<%= index %>" name="performanceDuration" class="input-tiny" type="number" min="1" max="<%= it.limits.group_5_plus %>" step="1" inputmode="numeric" required value="<%= performance.durationMinutes ?? '' %>">
+                <p class="hint" data-duration-hint></p>
+              </div>
+            </div>
+            <div class="form-control">
+              <label for="performanceIntroduction<%= index %>"><%= it.t('Short introduction for the compere') %></label>
+              <textarea id="performanceIntroduction<%= index %>" name="performanceIntroduction" maxlength="500" rows="3"><%= performance.compereIntroduction ?? '' %></textarea>
+            </div>
+          </fieldset>
+      <% }) %>
+        </div>
+        <template id="performance-template">
+          <fieldset class="field performance-row form-card">
+            <legend><%= it.t('Performance {n}', { n: '__INDEX_DISPLAY__' }) %></legend>
+            <input id="performanceId__INDEX__" type="hidden" name="performanceId" value="">
+            <button class="link-button remove-performance" type="button" data-remove-performance><%= it.t('Remove') %></button>
+            <div class="form-grid">
+              <div class="form-control">
+                <label for="performanceTitle__INDEX__"><%= it.t('Performance name or type') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                <input id="performanceTitle__INDEX__" name="performanceTitle" required maxlength="150">
+              </div>
+              <div class="form-control">
+                <label for="performanceParticipants__INDEX__"><%= it.t('Performer or group name (optional)') %></label>
+                <input id="performanceParticipants__INDEX__" name="performanceParticipants" maxlength="150">
+              </div>
+            </div>
+            <div class="form-grid form-grid--pair">
+              <div class="form-control">
+                <label for="performanceParticipantCount__INDEX__"><%= it.t('Performers') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                <input id="performanceParticipantCount__INDEX__" name="performanceParticipantCount" class="input-tiny" type="number" min="1" max="100" step="1" inputmode="numeric" required>
+              </div>
+              <div class="form-control">
+                <label for="performanceDuration__INDEX__"><%= it.t('Minutes') %> <span class="required-marker" aria-hidden="true">*</span></label>
+                <input id="performanceDuration__INDEX__" name="performanceDuration" class="input-tiny" type="number" min="1" max="<%= it.limits.group_5_plus %>" step="1" inputmode="numeric" required>
+                <p class="hint" data-duration-hint></p>
+              </div>
+            </div>
+            <div class="form-control">
+              <label for="performanceIntroduction__INDEX__"><%= it.t('Short introduction for the compere') %></label>
+              <textarea id="performanceIntroduction__INDEX__" name="performanceIntroduction" maxlength="500" rows="3"></textarea>
+            </div>
+          </fieldset>
+        </template>
+        <button class="button button--add" type="button" id="add-performance"><span aria-hidden="true">+</span> <%= it.t('Add performance') %></button>
+        <button class="button primary" type="submit"><%= it.t('Save cultural details') %></button>
+      </form>
+      <script type="module" src="/public/js/registration.js"></script>
+    <% } %>
+      <p><a href="<%= it.backUrl %>"><%= it.t('Back to registration details') %></a></p>
+    </section>

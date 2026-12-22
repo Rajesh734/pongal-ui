@@ -25,6 +25,11 @@ describe('config', () => {
     expect(config.TURNSTILE_SECRET).toBe('from-file');
   });
 
+  it('accepts TURNSTILE_SECRET_KEY as the Turnstile secret environment alias', () => {
+    expect(loadConfig({ ...BASE, TURNSTILE_SECRET_KEY: 'from-key-env' }).TURNSTILE_SECRET).toBe('from-key-env');
+    expect(loadConfig({ ...BASE, TURNSTILE_SECRET_KEY_FILE: secretFile('from-key-file') }).TURNSTILE_SECRET).toBe('from-key-file');
+  });
+
   it('Secret file missing', () => {
     expect(() => loadConfig({ DB_DRIVER: 'pglite', EDIT_TOKEN_KEY_FILE: '/run/secrets/missing' })).toThrow(
       'Cannot read secret file for EDIT_TOKEN_KEY: /run/secrets/missing',
@@ -64,6 +69,12 @@ describe('config', () => {
   it('Public application URL must use HTTP or HTTPS', () => {
     expect(loadConfig({ ...BASE, APP_BASE_URL: 'https://portal.example.org' }).APP_BASE_URL).toBe('https://portal.example.org');
     expect(() => loadConfig({ ...BASE, APP_BASE_URL: 'ftp://portal.example.org' })).toThrow('Invalid setting APP_BASE_URL');
+  });
+
+  it('validates the optional organizer notification address', () => {
+    expect(loadConfig({ ...BASE, REGISTRATION_NOTIFICATION_EMAIL: 'organizer@example.org' }).REGISTRATION_NOTIFICATION_EMAIL)
+      .toBe('organizer@example.org');
+    expect(() => loadConfig({ ...BASE, REGISTRATION_NOTIFICATION_EMAIL: 'not-an-email' })).toThrow('Invalid setting REGISTRATION_NOTIFICATION_EMAIL');
   });
 
   it('applies defaults', () => {

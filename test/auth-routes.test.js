@@ -169,11 +169,12 @@ describe('household auth routes', () => {
     const google = await keys();
     await setup({ googleKeys: google });
     const csrf = 'csrf-value';
+    const pictureUrl = 'https://lh3.googleusercontent.com/a/test-avatar';
     const response = await app.inject({
       method: 'POST',
       url: '/api/auth/google',
       headers: { origin: APP_BASE_URL, cookie: `g_csrf_token=${csrf}` },
-      payload: { g_csrf_token: csrf, credential: await googleCredential(google.privateKey) },
+      payload: { g_csrf_token: csrf, credential: await googleCredential(google.privateKey, { picture: pictureUrl }) },
     });
     expect(response.statusCode).toBe(303);
     expect(response.headers.location).toBe('/');
@@ -181,9 +182,18 @@ describe('household auth routes', () => {
     expect(response.headers['set-cookie']).toContain('HttpOnly');
     expect(response.headers['set-cookie']).toContain('SameSite=Lax');
     const [household] = await database.db.select().from(households).where(eq(households.email, 'priya@example.com'));
+    const [auth] = await database.db.select().from(householdAuth).where(eq(householdAuth.householdId, household.id));
+    expect(auth.googlePictureUrl).toBe(pictureUrl);
     const sessions = await database.db.select().from(householdSessions).where(eq(householdSessions.householdId, household.id));
     expect(sessions).toHaveLength(1);
     expect(sessions[0].tokenHash).not.toContain(response.headers['set-cookie'].match(/pongal_session=([^;]+)/)[1]);
+
+    const cookie = `pongal_session=${response.headers['set-cookie'].match(/pongal_session=([^;]+)/)[1]}`;
+    const profile = await app.inject({ url: '/account/profile', headers: { cookie } });
+    expect(profile.body).toContain('class="account-avatar"');
+    expect(profile.body).toContain(`src="${pictureUrl}"`);
+    expect(profile.body).toContain('class="account-menu__summary-name" id="account-menu-name" title="Priya">Priya</span>');
+    expect(profile.headers['content-security-policy']).toContain('https://*.googleusercontent.com');
   });
 
   it('Accepts a Google redirect-mode callback posted from accounts.google.com', async () => {
@@ -334,6 +344,8 @@ describe('household auth routes', () => {
     expect(profile.statusCode).toBe(200);
     expect(profile.body).toContain('priya@example.com');
     expect(profile.body).toContain('Priya');
+    expect(profile.body).toContain('class="account-menu__summary-name" id="account-menu-name" title="Priya">Priya</span>');
+    expect(profile.body).toContain('class="account-icon"');
     expect(profile.body).toContain('<a href="/account/profile">Profile</a>');
     expect(profile.body).toContain('<a href="/account/registrations">My Registrations</a>');
     expect(profile.body).toContain('<button type="submit">Log out</button>');

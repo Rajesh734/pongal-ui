@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "cultural_edits_disabled" boolean DEFAULT false NOT NULL;

@@ -83,3 +83,24 @@ The system MUST reject form submissions larger than 16 KB with `413` and "That s
 #### Scenario: Oversized body
 - **WHEN** a submission of 20 KB arrives
 - **THEN** the response is `413` with "That submission is too large. Please shorten your comments and try again." and nothing is saved
+
+### Requirement: Feedback submissions are protected
+The public `/feedback` form SHALL enforce a per-client-IP limit of three POST requests per 15 minutes using `CF-Connecting-IP` and falling back to `request.ip`. POSTs MUST pass same-origin and CSRF validation, a filled hidden honeypot MUST return a generic thank-you without saving, and the request body MUST be limited to 16 KB. When both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or the supported legacy `TURNSTILE_SECRET`) are configured, the page MUST render Turnstile and verify the token before saving. Validation and rate-limit failures MUST be localized.
+
+#### Scenario: Direct POST without the form token
+- **WHEN** a client POSTs to `/feedback` without a valid CSRF token
+- **THEN** the request is rejected with HTTP 403 and no row is saved
+
+#### Scenario: Honeypot is filled
+- **WHEN** a client POSTs to `/feedback` with the hidden `website_url` field filled
+- **THEN** the response shows the thank-you confirmation with HTTP 200 and no row is saved
+
+#### Scenario: Feedback rate limit is reached
+- **GIVEN** three feedback POSTs came from the same client IP during the last 15 minutes
+- **WHEN** another POST comes from that IP
+- **THEN** the response is HTTP 429 with a friendly localized message, while another IP remains independently limited
+
+#### Scenario: Turnstile is not configured
+- **GIVEN** either Turnstile key is absent
+- **WHEN** a visitor submits valid feedback
+- **THEN** the widget and server verification are skipped without making an external request

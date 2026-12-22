@@ -80,9 +80,27 @@ describe('Pongal banner', () => {
     expect(statusCode).toBe(200);
     expect(body).toContain('<h1>Pongal 2027</h1>');
     expect(body).toContain('href="/register">Register your household</a>');
+    expect(body).toContain('class="registration-deadline__label">Registration closes on</span>');
+    expect(body).toContain('class="registration-deadline__date">December 20, 2026</strong>');
+    expect(body).toContain('Venue Update &amp; Community Feedback');
+    expect(body).toContain('Venue to be decided');
+    expect(body).toContain('Location will be finalized based on registered headcount and attendee feedback for comfort and value.');
+    expect(body.indexOf('Venue Update &amp; Community Feedback')).toBeLessThan(body.indexOf('<h2>Event Agenda</h2>'));
+    expect(body).toContain('Registration remains open through this date and closes at midnight afterward.');
     expect(body).not.toContain('/s/pongal-2027');
     expect(body).not.toContain('Saturday, Jan 16');
     expect(body).not.toContain('Sunday, Jan 17');
+  });
+
+  it('Home shows the undecided venue without a street address, landmark, or map link', async () => {
+    ctx = await surveyApp();
+    const { body } = await ctx.app.inject('/');
+    expect(body).toContain('Venue to be decided');
+    expect(body).toContain('Location will be finalized based on registered headcount and attendee feedback for comfort and value.');
+    expect(body).not.toContain('43 High St, Somersworth, NH 03878');
+    expect(body).not.toContain('Located near Somersworth City Hall on High Street');
+    expect(body).not.toContain('Open in Google Maps');
+    expect(body).not.toContain('Venue details coming soon.');
   });
 
   it('About page uses only confirmed community details', async () => {

@@ -21,6 +21,13 @@ export class CheckInPermissionError extends Error {
   }
 }
 
+export class CulturalProgramError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'CulturalProgramError';
+  }
+}
+
 export async function listPortalRegistrations(db, { eventId, status = 'all' }) {
   const filters = [eq(registrations.eventId, eventId), isNull(registrations.deletedAt)];
   if (status !== 'all') filters.push(eq(registrations.status, status));
@@ -52,6 +59,33 @@ export async function listPortalRegistrations(db, { eventId, status = 'all' }) {
   }));
 }
 
+export function updatePortalCulturalPerformance(db, { eventId, performanceId, data, adminEmail }) {
+  return inTransaction(db, async (tx) => {
+    const [existing] = await tx
+      .select({ registrationId: registrationPerformances.registrationId })
+      .from(registrationPerformances)
+      .innerJoin(registrations, eq(registrations.id, registrationPerformances.registrationId))
+      .where(and(
+        eq(registrationPerformances.id, performanceId),
+        eq(registrations.eventId, eventId),
+        isNull(registrations.deletedAt),
+      ));
+    if (!existing) throw new CulturalProgramError('Cultural entry is no longer available.');
+
+    const [updated] = await tx
+      .update(registrationPerformances)
+      .set(data)
+      .where(eq(registrationPerformances.id, performanceId))
+      .returning();
+    if (!updated) throw new CulturalProgramError('Cultural entry is no longer available.');
+    await writeHistory(tx, 'registration', existing.registrationId, 'update', {
+      registrationId: existing.registrationId,
+      performance: updated,
+    }, adminEmail);
+    return updated;
+  });
+}
+
 export function volunteerRows(registrationRows, roleLabels, roleFilter = 'all') {
   return registrationRows.flatMap((row) => row.attendees
     .filter((attendee) => attendee.willingToVolunteer)
@@ -70,7 +104,8 @@ export function registrationCsv(event, rows) {
   const header = [
     'Event', 'Registration ID', 'Household contact', 'Email', 'Mobile', 'WhatsApp',
     'Attendee', 'Age group', 'Volunteer roles', 'Registration status', 'Payment status',
-    'Amount due (USD)', 'Payer name', 'Zelle reference', 'Performance', 'Participants', 'Duration minutes', 'Compere introduction',
+    'Amount due (USD)', 'Payer name', 'Zelle reference', 'Suggestions / Feedback for Pongal 2027',
+    'Performance', 'Participants', 'Duration minutes', 'Compere introduction',
   ];
   // Like the UI, registration-level cells appear on the first attendee row only; later rows leave them blank.
   const records = rows.flatMap((row) => (row.attendees.length ? row.attendees : [null]).map((attendee, index) => {
@@ -90,6 +125,7 @@ export function registrationCsv(event, rows) {
       first((row.registration.totalCents / 100).toFixed(2)),
       first(row.payment?.payerName),
       first(row.payment?.zelleReference),
+      first(row.registration.suggestions),
       first(row.performances.map((performance) => performance.title).join('; ')),
       first(row.performances.map((performance) => performance.participantNames).join('; ')),
       first(row.performances.map((performance) => performance.durationMinutes).join('; ')),

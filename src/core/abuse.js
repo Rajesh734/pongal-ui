@@ -2,7 +2,10 @@ const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 /** Visitor IP forwarded by Cloudflare; only cloudflared can reach the container, so the header is trusted. */
 export function clientIp(request) {
-  return request.headers['cf-connecting-ip'] || request.socket.remoteAddress;
+  const cloudflareIp = request.headers['cf-connecting-ip'];
+  return (typeof cloudflareIp === 'string' && cloudflareIp.trim())
+    || request.ip
+    || request.socket?.remoteAddress;
 }
 
 export function turnstileEnabled(config) {

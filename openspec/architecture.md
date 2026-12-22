@@ -35,7 +35,7 @@ A new app is a new folder under `src/modules/`.
 Admin routes live under `/admin` and require a valid Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`, verified with `jose`). `ADMIN_DEV_EMAIL` allows localhost without Access, development only.
 
 ## Security
-- Helmet with a CSP: scripts from self, Cloudflare Turnstile and Google sign-in, plus one hashed inline import map; `frame-ancestors 'none'`; `Referrer-Policy: no-referrer`.
+- Helmet with a CSP: scripts from self, Cloudflare Turnstile and Google sign-in, plus one hashed inline import map; Google profile images only from `googleusercontent.com`; `frame-ancestors 'none'`; `Referrer-Policy: no-referrer`.
 - Cookies: `pongal_session` (HttpOnly, 14-day household session; only the SHA-256 of the token is stored), `pongal_csrf` (HttpOnly, double-submit token), `pongal_lang` (language, one year). `Secure` is added in production.
 - Email verification tokens expire in 24 hours; registration guest links and survey edit links are opaque random tokens stored hashed.
 - Entry pass: 32 random bytes (base64url); the database holds its SHA-256 for lookup and the token AES-256-GCM encrypted with `QR_PASS_ENCRYPTION_KEY` (32 bytes, base64) so the household can view the QR again.
@@ -50,10 +50,10 @@ Admin routes live under `/admin` and require a valid Cloudflare Access JWT (`Cf-
 - Not translated: organizer pages, CSV exports, text visitors typed.
 
 ## Event configuration
-`config/events/<slug>.yaml` defines days, survey options and weights, registration prices, performance limits, Zelle phone and volunteer roles. Startup validates it with Zod and upserts the event by slug, storing a snapshot and a hash so history is written only when something changed. Option codes never change; labels may.
+`config/events/<slug>.yaml` defines days, survey options and weights, registration deadline default, prices, performance limits, Zelle phone and volunteer roles. Startup validates it with Zod and upserts the event by slug, storing a snapshot and a hash so history is written only when something changed. The active `registration_deadline_date` is stored separately so an organizer's admin update survives restarts and config reseeding. Option codes never change; labels may.
 
 ## Email
-Nodemailer over SMTP, optional (enabled when `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` are set; `SMTP_PORT` defaults to 587). Three emails: survey edit link, account verification, registration access link. Each is written in the visitor's language and limited to 3 per recipient per hour.
+Nodemailer over SMTP, optional (enabled when `SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` are set; `SMTP_PORT` defaults to 587). The From address uses the authenticated `SMTP_USER`. User emails include plain-text and HTML bodies and are limited to 3 per recipient per hour. Organizer registration and payment-review alerts go to `REGISTRATION_NOTIFICATION_EMAIL`, defaulting to `SMTP_USER`.
 
 ## Build and deploy
 - `Dockerfile`: `node:26-alpine`, `npm ci --omit=dev`, user `node` (uid 1000), health check on `/healthz`.
@@ -66,7 +66,7 @@ Nodemailer over SMTP, optional (enabled when `SMTP_HOST`, `SMTP_USER`, `SMTP_PAS
 - Colors (CSS variables in `src/public/css/site.css`): turmeric `#f2b705`, turmeric-soft `#fde9a6`, marigold `#f28c0f`, cane `#2f7d32`, kumkum `#c62828`, kumkum-dark `#8e1b1b`, maroon `#6d1b1b` (header), clay `#c9692c`, cream `#fff8e7` (page), paper `#fffdf7` (cards), ink `#2b1d0e`, muted `#5d4632`, focus `#1a5fb4`.
 - Errors use a red callout (`#fdecea` fill, `#b00020` border, warning mark); confirmations use a green callout.
 - Assets in `src/public/img`: `logo.svg` (preferred) or `logo.png`, `favicon.svg`, and the Pongal hero images (`pongal-hero.webp`, `-desktop`, `-mobile`). The festive banner is inline SVG partials in `src/modules/survey/views/themes/pongal/art/` (sun, pot, sugarcane, bull, figures, kolam, thoranam, uriyadi) composed by `banner.eta`; they are decorative and hidden from assistive technology.
-- Header: menu button left, site name centered, account icon (person SVG) top right at every width; the language links sit under the header on public pages.
+- Header: menu button left, site name centered, account trigger top right at every width; signed-in households see their name and validated Google profile picture when available, otherwise the person icon. The language links sit under the header on public pages.
 
 ## Settings and authentication
 All settings, defaults and validation rules are in `environment.md`. Passwords are hashed with scrypt (random salt, constant-time compare). Google ID tokens are verified on the server against Google's keys.
@@ -95,6 +95,7 @@ survey:
   contribution_options: [{ code: usd_20, label: "$20" }]
   comments_max: 500
 registration:
+  deadline: 2026-12-20             # active through this local date; closes at midnight the next day
   prices_cents: { age_11_plus: 3500, age_5_to_10: 2500, under_5: 0 }
   max_performances: 2
   performance_duration_minutes: { solo: 4, group_2_to_4: 5, group_5_plus: 7 }

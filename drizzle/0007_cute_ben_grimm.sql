@@ -1,0 +1,1 @@
+ALTER TABLE "household_auth" ADD COLUMN "google_picture_url" text;

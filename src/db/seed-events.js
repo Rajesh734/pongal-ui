@@ -7,13 +7,14 @@ export async function seedEvents(db, eventConfigs, logger = console) {
   for (const { config, hash, surveyOpensAt, surveyClosesAt } of eventConfigs) {
     await inTransaction(db, async (tx) => {
       const [existing] = await tx.select().from(events).where(eq(events.slug, config.slug));
-      if (existing?.configHash === hash) return;
+      if (existing?.configHash === hash && (!config.registration || existing.registrationDeadlineDate)) return;
 
       const values = {
         name: config.name,
         timezone: config.timezone,
         surveyOpensAt,
         surveyClosesAt,
+        registrationDeadlineDate: existing?.registrationDeadlineDate ?? config.registration?.deadline ?? null,
         configSnapshot: config,
         configHash: hash,
       };

@@ -68,3 +68,11 @@ The selected language SHALL apply to every page: the public portal pages, regist
 #### Scenario: Missing translation
 - **WHEN** a message has no translation in the selected language
 - **THEN** its English text is displayed
+
+#### Scenario: Venue update is localized
+- **WHEN** a visitor views the Home page in English, Tamil, Telugu, Kannada, or Malayalam
+- **THEN** the venue update heading, body, suggestions and early-registration prompts appear in the selected language, including the currently configured registration deadline
+
+#### Scenario: Feedback form and confirmation are localized
+- **WHEN** a visitor opens `/feedback` and submits a valid response in English, Tamil, Telugu, Kannada, or Malayalam
+- **THEN** the page heading, field labels, choices, helper text, validation errors, rate-limit message, and thank-you confirmation use the selected language

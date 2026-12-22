@@ -25,6 +25,7 @@ import { adminRoutes } from './modules/admin/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { findHouseholdSession } from './modules/auth/service.js';
 import { registrationRoutes } from './modules/registration/routes.js';
+import { feedbackRoutes } from './modules/feedback/routes.js';
 import { messages } from './shared/survey-messages.js';
 import { resolveLocale, LANGUAGE_UNAVAILABLE } from './core/locale.js';
 import { LOCALES, translatorFor } from './shared/i18n/index.js';
@@ -54,6 +55,7 @@ export async function buildApp(config, { database, logStream, logLevel, now, fet
         scriptSrc: ["'self'", 'https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/client', IMPORT_MAP_CSP_HASH],
         frameSrc: ['https://challenges.cloudflare.com', 'https://accounts.google.com/gsi/'],
         connectSrc: ["'self'", 'https://accounts.google.com/gsi/'],
+        imgSrc: ["'self'", 'data:', 'https://googleusercontent.com', 'https://*.googleusercontent.com'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
         frameAncestors: ["'none'"],
       },
@@ -122,7 +124,12 @@ export async function buildApp(config, { database, logStream, logLevel, now, fet
       adminPath: request.url.startsWith('/admin') ? request.url.split('?')[0].replace(/\/$/, '') || '/admin' : null,
       canCheckIn: Boolean(permission),
       ageGroupLabels: AGE_GROUP_LABELS,
-      siteAccount: request.siteAccount?.household ?? null,
+      siteAccount: request.siteAccount
+        ? {
+          name: request.siteAccount.household.name,
+          googlePictureUrl: request.siteAccount.auth.googlePictureUrl,
+        }
+        : null,
       navCsrfToken,
     };
   });
@@ -153,6 +160,7 @@ export async function buildApp(config, { database, logStream, logLevel, now, fet
     await app.register(authRoutes, { db: database.db, config, jwks, mailer, now });
     await app.register(registrationRoutes, { db: database.db, config, mailer, now });
     await app.register(surveyRoutes, { db: database.db, config, now, fetchImpl, mailer });
+    await app.register(feedbackRoutes, { db: database.db, config, fetchImpl });
   }
   return app;
 }

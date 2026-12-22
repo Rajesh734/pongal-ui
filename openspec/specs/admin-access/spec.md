@@ -67,3 +67,14 @@ The system SHALL take the organizer's email from the verified token, show it on 
 #### Scenario: Signed-in banner
 - **WHEN** organizer `rajesh@example.com` opens `/admin`
 - **THEN** the page shows "Signed in as rajesh@example.com"
+
+### Requirement: Organizers can update the registration deadline
+An authorized organizer SHALL be able to set the registration deadline date for a registration-enabled event. The change MUST take effect immediately, be recorded in change history under the organizer's verified email, and persist across application restarts and event-config reseeding.
+
+#### Scenario: Organizer changes the deadline
+- **WHEN** an authorized organizer saves a valid date on `/admin/registration-deadline`
+- **THEN** the public registration page uses the new date and change history records the organizer as the actor
+
+#### Scenario: Invalid deadline date
+- **WHEN** an organizer submits a nonexistent calendar date
+- **THEN** the system rejects the update and leaves the current deadline unchanged

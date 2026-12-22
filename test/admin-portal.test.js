@@ -3,8 +3,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/server.js';
 import { loadEventConfigs } from '../src/core/event-config.js';
 import { seedEvents } from '../src/db/seed-events.js';
-import { events } from '../src/db/schema/index.js';
-import { checkInPermissions, registrationPasses, registrationPayments, registrations } from '../src/db/schema/index.js';
+import { changeHistory, checkInPermissions, events, feedbackSubmissions, registrationPasses, registrationPayments, registrationPerformances, registrations } from '../src/db/schema/index.js';
 import { eq } from 'drizzle-orm';
 import { createRegistration, declarePaymentSent } from '../src/modules/registration/service.js';
 import { revealProtectedPass } from '../src/modules/registration/pass-tokens.js';
@@ -39,6 +38,7 @@ async function setup() {
     contactEmail: 'priya@example.com',
     mobileCountryCode: '+1',
     mobileNumber: '6031234567',
+    suggestions: 'Please keep the venue comfortable and affordable.',
     attendees: [
       { name: '=2+2', ageBand: '11_plus', willingToVolunteer: true, volunteerRoles: ['registration_desk', 'photography'] },
       { name: 'Nila', ageBand: 'under_5', willingToVolunteer: false, volunteerRoles: [] },
@@ -92,13 +92,14 @@ describe('organizer portal reports', () => {
     await setup();
     const home = await app.inject({ url: '/admin', headers: adminHeaders() });
     expect(home.statusCode).toBe(200);
-    for (const route of ['/admin/registrations', '/admin/payments', '/admin/volunteers', '/admin/check-in-access']) {
+    for (const route of ['/admin/registrations', '/admin/registration-deadline', '/admin/cultural-program', '/admin/payments', '/admin/volunteers', '/admin/feedback', '/admin/check-in-access']) {
       expect(home.body).toContain(route);
     }
     expect(home.body).toContain('aria-label="Organizer navigation"');
     expect(home.body).toContain('aria-label="Organizer mobile navigation"');
     expect(home.body).not.toContain('class="admin-nav"');
     expect(home.body).toContain('<a href="/admin" aria-current="page">Dashboard</a>');
+    expect(home.body).toContain('<a href="/admin/cultural-program">Cultural program</a>');
     expect(home.body).toContain('<a href="/check-in">Scan Passes</a>');
 
     const pending = await app.inject({ url: '/admin/registrations?event=pongal-2027&status=payment_pending', headers: adminHeaders() });
@@ -106,11 +107,235 @@ describe('organizer portal reports', () => {
     expect(pending.body).toContain('=Household');
     expect(pending.body).toContain('Family Dance (5 min)');
     expect(pending.body).toContain('Payment pending');
+    expect(pending.body).toContain('Please keep the venue comfortable and affordable.');
     expect(pending.body).toContain('<th>Household</th><th>Attendee</th><th>Age group</th>');
     expect(pending.body).toMatch(/<td rowspan="\d+" class="household-cell">\s*<strong>=Household/);
     expect(pending.body).not.toContain('<th>Email</th>');
     const confirmed = await app.inject({ url: '/admin/registrations?event=pongal-2027&status=confirmed', headers: adminHeaders() });
     expect(confirmed.body).toContain('No registrations match these filters.');
+  });
+
+  it('restricts feedback submissions to organizers and displays submitted venue and ticket preferences', async () => {
+    await setup();
+    await database.db.insert(feedbackSubmissions).values({
+      submissionTiming: 'before_event',
+      name: 'Priya Raman',
+      email: 'priya@example.com',
+      registrationStatus: 'planning_to_register',
+      householdPriorities: ['parking_availability', 'ticket_price_value'],
+      adultTicketPrice: 'usd_35',
+      childTicketPrice: 'usd_25',
+      suggestedVenueName: 'Community Hall, Exeter',
+      estimatedVenueRentalPrice: 725.5,
+      venueNotes: 'Parking nearby.',
+      suggestionsFeedback: 'Please keep the venue comfortable.',
+      clientIpHash: 'a'.repeat(64),
+    });
+
+    const denied = await app.inject('/admin/feedback');
+    expect(denied.statusCode).toBe(403);
+    const page = await app.inject({ url: '/admin/feedback', headers: adminHeaders() });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('<a href="/admin/feedback" aria-current="page">Feedback submissions</a>');
+    expect(page.body).toContain('Priya Raman');
+    expect(page.body).not.toContain('parking_availability');
+    expect(page.body).toContain('Parking Availability');
+    expect(page.body).toContain('Community Hall, Exeter');
+    expect(page.body).toContain('$725.50');
+    expect(page.body).toContain('Please keep the venue comfortable.');
+    expect(page.body).not.toContain('a'.repeat(64));
+  });
+
+  it('lets organizers update the registration deadline and records the change', async () => {
+    await setup();
+    const page = await app.inject({ url: '/admin/registration-deadline?event=pongal-2027', headers: adminHeaders() });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('value="2026-12-20"');
+    expect(page.body).toContain('close at 12:00 AM on the following day');
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/admin/registration-deadline',
+      ...adminForm(page, { event: 'pongal-2027', deadline: '2026-02-30' }),
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.body).toContain('Enter a valid registration deadline date.');
+
+    const updated = await app.inject({
+      method: 'POST',
+      url: '/admin/registration-deadline',
+      ...adminForm(page, { event: 'pongal-2027', deadline: '2027-01-03' }),
+    });
+    expect(updated.statusCode).toBe(303);
+    expect(updated.headers.location).toBe('/admin/registration-deadline?event=pongal-2027&updated=1');
+
+    const [event] = await database.db.select().from(events).where(eq(events.slug, 'pongal-2027'));
+    expect(event.registrationDeadlineDate).toBe('2027-01-03');
+    const history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, event.id));
+    expect(history.at(-1)).toMatchObject({ entityType: 'event', action: 'update', actor: 'organizer@example.com' });
+
+    const publicForm = await app.inject('/register');
+    expect(publicForm.body).toContain('class="registration-deadline__date">January 3, 2027</strong>');
+    const home = await app.inject('/');
+    expect(home.body).toContain('class="registration-deadline__date">January 3, 2027</strong>');
+    expect(home.body).toContain('Please register your household by January 3, 2027, so we can finalize the best venue for our community.');
+    await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
+    const [reseeded] = await database.db.select().from(events).where(eq(events.slug, 'pongal-2027'));
+    expect(reseeded.registrationDeadlineDate).toBe('2027-01-03');
+  });
+
+  it('lets organizers set, clear, and validate the cultural edit deadline with history', async () => {
+    const { event } = await setup();
+    const page = await app.inject({ url: '/admin/cultural-program?event=pongal-2027', headers: adminHeaders() });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('Cultural edit deadline');
+    expect(page.body).toContain('name="clearDeadline"');
+    expect(page.body).toContain('name="disableCulturalEdits"');
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/admin/cultural-program/deadline',
+      ...adminForm(page, { event: 'pongal-2027', deadline: '2026-02-30' }),
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.body).toContain('Enter a valid cultural edit deadline.');
+
+    const updated = await app.inject({
+      method: 'POST',
+      url: '/admin/cultural-program/deadline',
+      ...adminForm(page, { event: 'pongal-2027', deadline: '2027-01-10' }),
+    });
+    expect(updated.statusCode).toBe(303);
+    expect(updated.headers.location).toBe('/admin/cultural-program?event=pongal-2027&deadline=updated');
+    let [storedEvent] = await database.db.select().from(events).where(eq(events.id, event.id));
+    expect(storedEvent.culturalEditDeadlineDate).toBe('2027-01-10');
+    expect(storedEvent.culturalEditsDisabled).toBe(false);
+    let history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, event.id));
+    expect(history.at(-1)).toMatchObject({ entityType: 'event', action: 'update', actor: 'organizer@example.com' });
+
+    const clearPage = await app.inject({ url: '/admin/cultural-program?event=pongal-2027', headers: adminHeaders() });
+    const disabled = await app.inject({
+      method: 'POST',
+      url: '/admin/cultural-program/deadline',
+      ...adminForm(clearPage, { event: 'pongal-2027', deadline: '2027-01-10', disableCulturalEdits: 'yes' }),
+    });
+    expect(disabled.statusCode).toBe(303);
+    [storedEvent] = await database.db.select().from(events).where(eq(events.id, event.id));
+    expect(storedEvent.culturalEditsDisabled).toBe(true);
+
+    const disabledPage = await app.inject({ url: '/admin/cultural-program?event=pongal-2027', headers: adminHeaders() });
+    expect(disabledPage.body).toContain('name="disableCulturalEdits" value="yes" checked');
+    const cleared = await app.inject({
+      method: 'POST',
+      url: '/admin/cultural-program/deadline',
+      ...adminForm(disabledPage, { event: 'pongal-2027', deadline: '2027-01-10', clearDeadline: 'yes' }),
+    });
+    expect(cleared.statusCode).toBe(303);
+    expect(cleared.headers.location).toBe('/admin/cultural-program?event=pongal-2027&deadline=cleared');
+    [storedEvent] = await database.db.select().from(events).where(eq(events.id, event.id));
+    expect(storedEvent.culturalEditDeadlineDate).toBeNull();
+    expect(storedEvent.culturalEditsDisabled).toBe(false);
+    history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, event.id));
+    expect(history.at(-1)).toMatchObject({ entityType: 'event', action: 'update', actor: 'organizer@example.com' });
+  });
+
+  it('shows selected-event cultural entries, optional values, and an empty event', async () => {
+    const { event, created } = await setup();
+    await database.db.update(registrationPerformances)
+      .set({ participantNames: null, compereIntroduction: null })
+      .where(eq(registrationPerformances.registrationId, created.registration.id));
+    const [emptyEvent] = await database.db.insert(events).values({
+      slug: 'pongal-2027-empty',
+      name: 'Empty Pongal event',
+      timezone: event.timezone,
+      surveyOpensAt: event.surveyOpensAt,
+      surveyClosesAt: event.surveyClosesAt,
+      configSnapshot: event.configSnapshot,
+      configHash: event.configHash,
+    }).returning();
+
+    const page = await app.inject({ url: '/admin/cultural-program?event=pongal-2027', headers: adminHeaders() });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('<option value="pongal-2027" selected>');
+    expect(page.body).toContain('Family Dance');
+    expect(page.body).toContain('priya@example.com');
+    expect(page.body).toContain('name="participantNames" type="text" maxlength="150" value=""');
+    expect(page.body).toContain('name="compereIntroduction" maxlength="500"></textarea>');
+
+    const emptyPage = await app.inject({ url: `/admin/cultural-program?event=${emptyEvent.slug}`, headers: adminHeaders() });
+    expect(emptyPage.statusCode).toBe(200);
+    expect(emptyPage.body).toContain('<option value="pongal-2027-empty" selected>');
+    expect(emptyPage.body).toContain('No cultural performances are registered for this event.');
+    expect(emptyPage.body).not.toContain('Family Dance');
+  });
+
+  it('allows organizers to update cultural details after cutoff with validation and history', async () => {
+    const { event, created } = await setup();
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2020-01-01' }).where(eq(events.id, event.id));
+    const [performance] = await database.db.select().from(registrationPerformances)
+      .where(eq(registrationPerformances.registrationId, created.registration.id));
+    const [registrationBefore] = await database.db.select().from(registrations)
+      .where(eq(registrations.id, created.registration.id));
+    const [paymentBefore] = await database.db.select().from(registrationPayments)
+      .where(eq(registrationPayments.registrationId, created.registration.id));
+    const page = await app.inject({ url: '/admin/cultural-program?event=pongal-2027', headers: adminHeaders() });
+
+    const csrfDenied = await app.inject({
+      method: 'POST',
+      url: `/admin/cultural-program/${performance.id}?event=pongal-2027`,
+      headers: adminHeaders(),
+      payload: { title: 'Updated dance' },
+    });
+    expect(csrfDenied.statusCode).toBe(403);
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: `/admin/cultural-program/${performance.id}?event=pongal-2027`,
+      ...adminForm(page, {
+        title: 'Updated dance',
+        participantNames: '',
+        participantCount: '101',
+        durationMinutes: '5',
+        compereIntroduction: '',
+      }),
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.body).toContain('A performance can include up to 100 performers.');
+
+    const updated = await app.inject({
+      method: 'POST',
+      url: `/admin/cultural-program/${performance.id}?event=pongal-2027`,
+      ...adminForm(page, {
+        title: 'Updated dance',
+        participantNames: '',
+        participantCount: '2',
+        durationMinutes: '5',
+        compereIntroduction: '',
+      }),
+    });
+    expect(updated.statusCode).toBe(303);
+    const [storedPerformance] = await database.db.select().from(registrationPerformances)
+      .where(eq(registrationPerformances.id, performance.id));
+    expect(storedPerformance).toMatchObject({
+      title: 'Updated dance',
+      participantNames: null,
+      participantCount: 2,
+      durationMinutes: 5,
+      compereIntroduction: null,
+    });
+    const [registrationAfter] = await database.db.select().from(registrations)
+      .where(eq(registrations.id, created.registration.id));
+    const [paymentAfter] = await database.db.select().from(registrationPayments)
+      .where(eq(registrationPayments.registrationId, created.registration.id));
+    expect(registrationAfter).toEqual(registrationBefore);
+    expect(paymentAfter).toEqual(paymentBefore);
+    const history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, created.registration.id));
+    expect(history.at(-1)).toMatchObject({
+      entityType: 'registration',
+      action: 'update',
+      actor: 'organizer@example.com',
+    });
+    expect(history.at(-1).snapshot.performance).toMatchObject({ id: performance.id, title: 'Updated dance' });
   });
 
   it('shows pending payment details and associates volunteer roles to the named attendee', async () => {
@@ -154,6 +379,8 @@ describe('organizer portal reports', () => {
     expect(response.body).toContain('"603-123-4567"');
     expect(response.body).not.toContain('Registration total');
     expect(response.body).toContain('"Age group"');
+    expect(response.body).toContain('"Suggestions / Feedback for Pongal 2027"');
+    expect(response.body).toContain('Please keep the venue comfortable and affordable.');
     expect(response.body).toContain('"11+"');
     expect(response.body).not.toContain('11_plus');
     expect(response.body.split('\r\n')).toHaveLength(3);
@@ -193,10 +420,11 @@ describe('organizer portal reports', () => {
 
   it('denies organizer reports and CSV without Cloudflare Access', async () => {
     await setup();
-    for (const route of ['/admin/registrations', '/admin/payments', '/admin/volunteers', '/admin/check-in-access']) {
+    for (const route of ['/admin/registrations', '/admin/registration-deadline', '/admin/cultural-program', '/admin/payments', '/admin/volunteers', '/admin/check-in-access']) {
       expect((await app.inject(route)).statusCode).toBe(403);
     }
     expect((await app.inject('/admin/registrations.csv?event=pongal-2027')).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/admin/cultural-program/deadline' })).statusCode).toBe(403);
   });
 
   it('grants and revokes check-in access only for verified household accounts', async () => {

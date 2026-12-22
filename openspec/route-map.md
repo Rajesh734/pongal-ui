@@ -26,7 +26,7 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | GET, POST | `/register` | Registration form and submit | event-registration |
 | GET | `/register/access/:token` | Registration status, payment instructions, QR pass | event-registration |
 | POST | `/register/access/:token/payment` | Mark the Zelle payment as sent | event-registration |
-| GET, POST | `/register/edit/:token` | Edit a registration | event-registration |
+| GET, POST | `/register/edit/:token` | Read-only compatibility route for existing registration links; changes must be requested from organizers | event-registration |
 
 ## Check-in (signed-in volunteer with permission)
 | Method | Path | Purpose | Capability |
@@ -38,6 +38,10 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | Method | Path | Purpose | Capability |
 |---|---|---|---|
 | GET | `/admin` | Dashboard | organizer-operations |
+| GET, POST | `/admin/registration-deadline` | View or update an event's registration deadline | organizer-operations, admin-access |
+| GET | `/admin/cultural-program` | View cultural entries and edit the event's cultural-edit deadline | organizer-operations, admin-access |
+| POST | `/admin/cultural-program/deadline` | Set or clear an event's cultural-edit deadline and enable or disable household cultural edits | organizer-operations, admin-access, csrf |
+| POST | `/admin/cultural-program/:performanceId` | Update a registered cultural entry | organizer-operations, admin-access, csrf |
 | GET | `/admin/registrations`, `/admin/registrations.csv` | Registration list and attendee-level CSV export (`?event=&status=`) | organizer-operations |
 | GET | `/admin/payments` | Pending payments | organizer-operations |
 | POST | `/admin/payments/:registrationId/confirm` | Confirm payment and issue pass | organizer-operations |

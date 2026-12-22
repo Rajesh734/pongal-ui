@@ -1,9 +1,12 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { loadEventConfigs } from '../src/core/event-config.js';
 import { seedEvents } from '../src/db/seed-events.js';
+import { events } from '../src/db/schema/index.js';
 import { buildApp } from '../src/server.js';
+import { createHouseholdSession, createOrLinkGoogleHousehold } from '../src/modules/auth/service.js';
 import { buildRegistrationSchema, validateRegistration } from '../src/shared/registration-schema.js';
 import { CATALOGS, LOCALES } from '../src/shared/i18n/index.js';
 import { editLinkEmail, registrationAccessEmail, verificationEmail } from '../src/modules/survey/mailer.js';
@@ -123,10 +126,10 @@ afterEach(async () => {
   database = undefined;
 });
 
-async function setup() {
+async function setup({ now } = {}) {
   database = await migratedMemoryDb();
   await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
-  app = await buildApp(testConfig({ APP_BASE_URL, QR_PASS_ENCRYPTION_KEY: QR_KEY }), { database });
+  app = await buildApp(testConfig({ APP_BASE_URL, QR_PASS_ENCRYPTION_KEY: QR_KEY }), { database, ...(now ? { now } : {}) });
 }
 
 const lang = (code) => ({ cookie: `pongal_lang=${code}` });
@@ -157,6 +160,155 @@ describe('language selection', () => {
     const register = await app.inject({ url: '/register', headers: lang('ml') });
     expect(register.body).toContain('പ്രധാന ബന്ധപ്പെടൽ വ്യക്തിയും പങ്കെടുക്കുന്നയാൾ 1 ഉം');
     expect(register.body).toContain('രജിസ്റ്റർ ചെയ്യുക</title>');
+  });
+
+  it.each(['en', 'ta', 'te', 'kn', 'ml'])('localizes the venue update, feedback callout, and form labels in %s', async (code) => {
+    await setup();
+    const translate = (key) => CATALOGS[code][key] ?? key;
+    const home = await app.inject({ url: '/', headers: lang(code) });
+    const registration = await app.inject({ url: '/register', headers: lang(code) });
+    const homeText = home.body.replaceAll('&#39;', "'");
+    const deadline = home.body.match(/class="registration-deadline__date">([^<]+)<\/strong>/)?.[1];
+    expect(deadline).toBeTruthy();
+
+    for (const key of [
+      'Venue to be decided',
+      'Location will be finalized based on registered headcount and attendee feedback for comfort and value.',
+      'Venue Update & Community Feedback',
+      "Thank you to everyone who shared feedback on the pros and cons of last year's venue! To clarify, our 2027 venue is still to be decided, we have not locked in last year's location.",
+      'We will select the 2027 venue based directly on our total number of registrations and your input, ensuring the space is comfortable, convenient, and reasonably priced for all families.',
+      'Share Your Suggestions:',
+      "You are welcome to share your suggestions and feedback from last year's celebration to help us learn and plan better for Pongal 2027.",
+      'Register Early:',
+    ]) {
+      expect(homeText, `${code}: ${key}`).toContain(translate(key).replaceAll('&', '&amp;'));
+    }
+    const registerEarly = translate('Please register your household by {date}, so we can finalize the best venue for our community.')
+      .replace('{date}', deadline);
+    expect(homeText, `${code}: active registration deadline`).toContain(registerEarly);
+    expect(home.body).not.toContain('43 High St, Somersworth, NH 03878');
+    expect(home.body).not.toContain('Located near Somersworth City Hall on High Street');
+    expect(home.body).not.toContain('Open in Google Maps');
+    expect(home.body).toContain(translate('Event Agenda'));
+    expect(home.body).toContain(translate('Registration closes on'));
+    expect(home.body).toContain(translate('Registration remains open through this date and closes at midnight afterward.'));
+    expect(registration.body).toContain(translate('Registration closes on'));
+    expect(registration.body).toContain(translate('Registration remains open through this date and closes at midnight afterward.'));
+    expect(registration.body).toContain(translate('Suggestions / Feedback for Pongal 2027'));
+    expect(registration.body).toContain(translate('Recommended: Sign up or sign in first to track your registration status and view event updates.'));
+    expect(registration.body).toContain(translate('Sign up'));
+    expect(registration.body).toContain(translate('Sign in'));
+    expect(registration.body).toContain(translate('Continue as a guest'));
+    expect(registration.body).toContain('href="/signup"');
+    expect(registration.body).toContain('href="/login"');
+  });
+
+  it.each(['en', 'ta', 'te', 'kn', 'ml'])('localizes cultural form labels and edit guidance in %s', async (code) => {
+    await setup({ now: () => new Date('2026-12-15T17:00:00.000Z') });
+    const [event] = await database.db.select().from(events);
+    const translate = (key) => CATALOGS[code][key] ?? key;
+    const registration = await app.inject({ url: '/register', headers: lang(code) });
+    expect(registration.body).toContain(translate('Performer or group name (optional)'));
+    expect(registration.body).toContain(translate('Short introduction for the compere'));
+    expect(registration.body).not.toContain(translate('Short introduction for the compere (optional)'));
+    expect(registration.body).toContain(translate('Cultural details can be updated online until the organizer disables edits.'));
+
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2099-01-01' }).where(eq(events.id, event.id));
+    const open = await app.inject({ url: '/register', headers: lang(code) });
+    const [beforeDate, afterDate] = translate('You can update cultural details until {date}. Other registration details cannot be changed online.').split('{date}');
+    expect(open.body).toContain(beforeDate);
+    expect(open.body).toContain(afterDate);
+
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2026-12-10' }).where(eq(events.id, event.id));
+    const expired = await app.inject({ url: '/register', headers: lang(code) });
+    expect(expired.body).toContain(translate('The cultural update deadline has passed. Contact the organizers for changes.'));
+  });
+
+  it.each(['en', 'ta', 'te', 'kn', 'ml'])('localizes the guest cultural edit view in %s', async (code) => {
+    await setup({ now: () => new Date('2026-12-15T17:00:00.000Z') });
+    const [event] = await database.db.select().from(events);
+    await database.db.update(events).set({ culturalEditDeadlineDate: '2099-01-01' }).where(eq(events.id, event.id));
+    const translate = (key) => CATALOGS[code][key] ?? key;
+    const form = await app.inject({ url: '/register', headers: lang(code) });
+    const csrfToken = form.body.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    const csrfCookie = [].concat(form.headers['set-cookie'])
+      .find((value) => value.startsWith('pongal_csrf='))?.split(';')[0];
+    const created = await app.inject({
+      method: 'POST',
+      url: '/register',
+      headers: {
+        origin: APP_BASE_URL,
+        cookie: [csrfCookie, `pongal_lang=${code}`].filter(Boolean).join('; '),
+      },
+      payload: {
+        _csrf: csrfToken,
+        contactName: 'Priya',
+        contactEmail: 'priya@example.com',
+        mobileCountryCode: '+1',
+        mobileNumber: '6031234567',
+        whatsappCountryCode: '+1',
+        whatsappNumber: '',
+        whatsappConsent: false,
+        attendees: [{ name: 'Priya', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }],
+        performances: [],
+      },
+    });
+    expect(created.statusCode).toBe(303);
+    const token = created.headers.location.match(/^\/register\/access\/([A-Za-z0-9_-]{43})\?/)?.[1];
+    const status = await app.inject({ url: `/register/access/${token}`, headers: lang(code) });
+    expect(status.body).toContain(translate('No cultural performances have been submitted.'));
+    expect(status.body).toContain(translate('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.'));
+    const [statusBeforeDate, statusAfterDate] = translate('You can update cultural details until {date}. Other registration details cannot be changed online.').split('{date}');
+    expect(status.body).toContain(statusBeforeDate);
+    expect(status.body).toContain(statusAfterDate);
+
+    const { household } = await createOrLinkGoogleHousehold(database.db, {
+      email: 'priya@example.com',
+      name: 'Priya',
+      sub: `google-sub-cultural-i18n-${code}`,
+    });
+    const { token: sessionToken } = await createHouseholdSession(database.db, household.id, new Date('2026-12-15T17:00:00.000Z'));
+    const account = await app.inject({
+      url: '/account/registrations',
+      headers: { cookie: `pongal_session=${sessionToken}; pongal_lang=${code}` },
+    });
+    expect(account.body).toContain(translate('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.'));
+    expect(account.body).toContain(translate('Update cultural details'));
+    expect(account.body).toContain(translate('No cultural performances have been submitted.'));
+
+    const edit = await app.inject({ url: `/register/access/${token}/culturals`, headers: lang(code) });
+    expect(edit.statusCode).toBe(200);
+    expect(edit.body).toContain('<html lang="' + code + '">');
+    expect(edit.body).toContain(translate('Only cultural performance details can be changed here. Other registration details remain read-only.'));
+    expect(edit.body).toContain(translate('Performer or group name (optional)'));
+    expect(edit.body).toContain(translate('Short introduction for the compere'));
+    expect(edit.body).toContain(translate('Save cultural details'));
+    const [beforeDate, afterDate] = translate('You can update cultural details until {date}. Other registration details cannot be changed online.').split('{date}');
+    expect(edit.body).toContain(beforeDate);
+    expect(edit.body).toContain(afterDate);
+    const culturalCsrfToken = edit.body.match(/name="_csrf" value="([^"]+)"/)?.[1];
+    const culturalCsrfCookie = [].concat(edit.headers['set-cookie'])
+      .find((value) => value.startsWith('pongal_csrf='))?.split(';')[0];
+    const updated = await app.inject({
+      method: 'POST',
+      url: `/register/access/${token}/culturals`,
+      headers: {
+        origin: APP_BASE_URL,
+        cookie: [culturalCsrfCookie, `pongal_lang=${code}`].filter(Boolean).join('; '),
+      },
+      payload: {
+        _csrf: culturalCsrfToken,
+        performanceId: [''],
+        performanceTitle: ['Family Dance'],
+        performanceParticipants: ['Priya and friends'],
+        performanceParticipantCount: ['2'],
+        performanceDuration: ['5'],
+        performanceIntroduction: ['A traditional dance.'],
+      },
+    });
+    expect(updated.statusCode).toBe(303);
+    const updatedStatus = await app.inject({ url: updated.headers.location, headers: lang(code) });
+    expect(updatedStatus.body).toContain(translate('Cultural details updated. Other registration details remain unchanged.'));
   });
 
   it('lets the visitor change the saved language back to English', async () => {
@@ -266,7 +418,7 @@ describe('localized survey, emails and organizer pages', () => {
     expect(malayalam.text).toContain(CATALOGS.ml['Use this one-time link to verify your household account:']);
     expect(editLinkEmail({ eventName: 'Pongal 2027', link: 'https://example.org/e', closesText: 'Tue', t }).subject).toBe(CATALOGS.ml['Your {event} survey link'].replace('{event}', 'Pongal 2027'));
     expect(verificationEmail({ link: 'https://example.org/v/1' }).subject).toBe('Verify your Pongal family account');
-    expect(registrationAccessEmail({ eventName: 'Pongal 2027', link: 'https://example.org/r' }).subject).toBe('Pongal 2027 registration access');
+    expect(registrationAccessEmail({ eventName: 'Pongal 2027', link: 'https://example.org/r' }).subject).toBe('Pongal 2027 registration received');
   });
 
   it('keeps organizer pages in English and without the language bar', async () => {

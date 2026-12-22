@@ -17,23 +17,44 @@ The root route SHALL render the Pongal event Home page with event details and a 
 - **WHEN** the event date or agenda has not been approved
 - **THEN** the page does not present prior-year flyer details as confirmed 2027 information
 
+#### Scenario: Venue is still to be decided
+- **WHEN** a visitor opens the Home page before a 2027 venue is confirmed
+- **THEN** the venue is shown as "Venue to be decided" with the configured headcount-and-feedback note, and no street address, landmark, or Google Maps link is shown
+
+#### Scenario: Visitor reads the venue feedback callout
+- **WHEN** a visitor opens the Home page
+- **THEN** a warm, subtle "Venue Update & Community Feedback" card appears immediately after the registration deadline and before "Event Agenda", thanking attendees for prior feedback, explaining that last year's location is not locked in, and inviting suggestions and registration by the active deadline (December 20, 2026 by default)
+
+#### Scenario: Early-registration prompt follows the admin deadline
+- **GIVEN** an organizer changes the active registration deadline
+- **WHEN** a visitor opens the Home page
+- **THEN** the "Register Early" prompt uses the updated deadline instead of a hard-coded date
+
+#### Scenario: Home callout opens feedback
+- **WHEN** a visitor selects "Share Your Suggestions" in the Home page venue callout
+- **THEN** the visitor is taken directly to `/feedback`
+
+#### Scenario: Registration confirmation offers feedback
+- **WHEN** a visitor views the saved registration confirmation
+- **THEN** a subtle link offers a way to share feedback at `/feedback`
+
 ### Requirement: Portal navigation exposes the agreed pages
-The public navigation SHALL include Home, Register, and About. On admin pages, the header navigation SHALL show the organizer links instead of the public links. On narrow screens the header links SHALL move into a three-line menu icon at the top left. Open menus MUST close when the visitor clicks or taps outside them or presses Escape. The navigation MUST NOT expose the existing interest survey.
+The public navigation SHALL include Home, About, Register, and Feedback. On admin pages, the header navigation SHALL show the organizer links instead of the public links. On narrow screens the header links SHALL move into a three-line menu icon at the top left. Open menus MUST close when the visitor clicks or taps outside them or presses Escape. The navigation MUST NOT expose the existing interest survey.
 
 #### Scenario: Signed-out visitor sees navigation
 - **WHEN** a signed-out visitor opens the Home page
-- **THEN** navigation offers Home, Register, and About, and there is no Interest Survey link
+- **THEN** navigation offers Home, About, Register, and Feedback, and there is no Interest Survey link
 
 #### Scenario: Mobile visitor uses the menu
 - **WHEN** a visitor opens the site on a 360 px wide screen
-- **THEN** a three-line menu icon at the top left reveals Home, About, and Register without horizontal scrolling
+- **THEN** a three-line menu icon at the top left reveals Home, About, Register, and Feedback without horizontal scrolling
 
 #### Scenario: Visitor dismisses an open menu
 - **WHEN** the navigation or account menu is open and the visitor clicks outside it or presses Escape
 - **THEN** the menu closes without a second click on its icon
 
 ### Requirement: Account menu offers household actions
-Account actions SHALL appear in a dropdown opened from a user icon at the top right: Sign in and Sign up for signed-out visitors, and Profile, My Registrations, and Log out for signed-in households. Households with active check-in permission SHALL also see Scan Passes.
+Account actions SHALL appear in a dropdown opened from a user icon at the top right: Sign in and Sign up for signed-out visitors, and Profile, My Registrations, and Log out for signed-in households. The signed-in account trigger SHALL show the household name next to or below the icon and SHALL show the verified Google profile picture when available. Households with active check-in permission SHALL also see Scan Passes.
 
 #### Scenario: Signed-out visitor opens the account menu
 - **WHEN** a signed-out visitor opens the user icon menu
@@ -41,7 +62,7 @@ Account actions SHALL appear in a dropdown opened from a user icon at the top ri
 
 #### Scenario: Signed-in household sees navigation
 - **WHEN** a household is signed in
-- **THEN** the user icon menu offers Profile, My Registrations, and a protected Log out action
+- **THEN** the account trigger shows the household name and any verified Google profile picture, and the menu offers Profile, My Registrations, and a protected Log out action
 
 #### Scenario: Check-in volunteer sees the scanner link
 - **GIVEN** a signed-in household has active check-in permission
