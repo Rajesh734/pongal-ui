@@ -34,6 +34,7 @@ import {
   RegistrationConflictError,
   RegistrationOwnershipError,
   updateCulturalPerformances,
+  updateRegistration,
 } from './service.js';
 
 const VIEWS = 'modules/registration/views';
@@ -99,16 +100,18 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     title = request.t('Register for {event}', { event: event.name }),
     statusCode = 200,
     currentTime = now(),
+    editMode = false,
+    formAction = '/register',
   } = {}) {
     const prices = event.configSnapshot.registration.prices_cents;
-    const closed = currentTime >= registrationDeadlineCloseAt(event.registrationDeadlineDate, event.timezone);
+    const closed = !editMode && currentTime >= registrationDeadlineCloseAt(event.registrationDeadlineDate, event.timezone);
     const culturalEditDeadlineLabel = event.culturalEditDeadlineDate
       ? formatRegistrationDeadline(event.culturalEditDeadlineDate, request.locale)
       : null;
     return reply.code(statusCode).view(`${VIEWS}/form.eta`, {
       title,
       event,
-      showAccountRecommendation: !closed && !request.registrationAccount,
+      showAccountRecommendation: !editMode && !closed && !request.registrationAccount,
       registrationClosed: closed,
       registrationDeadlineLabel: formatRegistrationDeadline(event.registrationDeadlineDate, request.locale),
       culturalEditDeadlineLabel,
@@ -124,7 +127,8 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       message,
       roles: event.configSnapshot.registration.volunteer_roles,
       phoneCountries: PHONE_COUNTRIES,
-      formAction: '/register',
+      formAction,
+      editMode,
     });
   }
 
@@ -238,14 +242,74 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
     const rows = await Promise.all(registrations.map(async (row) => ({
       ...row,
       venue: row.event.configSnapshot.venue ?? null,
+      zellePhone: row.event.configSnapshot.registration.zelle_phone,
       googleMapsUrl: row.event.configSnapshot.venue?.address
         ? googleMapsSearchUrl(row.event.configSnapshot.venue.address)
         : null,
       qrCodeDataUrl: row.entryPass ? await QRCode.toDataURL(row.entryPass, { errorCorrectionLevel: 'M', margin: 2, scale: 6 }) : null,
       ...culturalEditState(request, row.event, currentTime, row.registration),
     })));
-    const message = request.query.cultural === 'updated' ? request.t('Cultural details updated. Other registration details remain unchanged.') : null;
-    return reply.view(`${VIEWS}/account-registrations.eta`, { title: request.t('My Registrations'), rows, message });
+    const message = request.query.cultural === 'updated'
+      ? request.t('Cultural details updated. Other registration details remain unchanged.')
+      : request.query.payment === 'sent'
+        ? request.t('Additional payment submitted for organizer review.')
+        : request.query.updated === '1'
+          ? request.t('Registration updated. Review the revised payment balance below.')
+          : null;
+    return reply.view(`${VIEWS}/account-registrations.eta`, {
+      title: request.t('My Registrations'),
+      rows,
+      message,
+      csrfToken: issueCsrfToken(request, reply, config),
+    });
+  });
+
+  app.post('/account/registrations/:registrationId/payment', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {
+    if (!request.registrationAccount) {
+      return reply.redirect(`/login?message=${encodeURIComponent('Sign in to update your payment status.')}`, 303);
+    }
+    const registrations = await listHouseholdRegistrations(
+      db,
+      request.registrationAccount.household.id,
+      config.QR_PASS_ENCRYPTION_KEY,
+    );
+    const row = registrations.find(({ registration }) => registration.id === request.params.registrationId);
+    if (!row) return reply.callNotFound();
+    if (row.balance.amountDueCents <= 0) {
+      return reply.code(409).view('core/views/error.eta', {
+        title: request.t('No payment is currently due'),
+        message: request.t('There is no outstanding balance to report.'),
+        requestId: request.id,
+      });
+    }
+    if (request.body?.paymentSent !== 'yes') {
+      return reply.code(400).view('core/views/error.eta', {
+        title: request.t('Payment not submitted'),
+        message: request.t('Please confirm you sent the payment before submitting.'),
+        requestId: request.id,
+      });
+    }
+    try {
+      const payment = await declarePaymentSent(db, {
+        registrationId: row.registration.id,
+        payerName: request.body?.payerName,
+        zelleReference: request.body?.zelleReference,
+        now: now(),
+      });
+      if (!payment) throw new PaymentDeclarationError('There is no outstanding balance to report.');
+      await notifyOrganizer(row.event, row.registration, {
+        payerName: payment.payerName,
+        paymentReference: payment.zelleReference,
+      });
+      return reply.redirect('/account/registrations?payment=sent', 303);
+    } catch (error) {
+      if (!(error instanceof PaymentDeclarationError)) throw error;
+      return reply.code(400).view('core/views/error.eta', {
+        title: request.t('Payment not submitted'),
+        message: request.t(error.message),
+        requestId: request.id,
+      });
+    }
   });
 
   async function renderAccessStatus(request, reply, token, result, message = null, status = 200, registrationEmailStatus = null) {
@@ -269,14 +333,70 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       culturalEditUrl: `/register/access/${token}/culturals`,
       ...culturalState,
       payment: result.payment,
+      balance: result.balance,
       qrCodeDataUrl,
       amount: formatAmount(result.registration.totalCents),
+      paidAmount: formatAmount(result.balance.confirmedPaymentsCents),
+      amountDue: formatAmount(result.balance.amountDueCents),
+      refundDue: formatAmount(result.balance.refundDueCents),
       reference: result.registration.id.slice(0, 8).toUpperCase(),
       zellePhone: event.configSnapshot.registration.zelle_phone,
       csrfToken: issueCsrfToken(request, reply, config),
       message: message ? request.t(message) : message,
       messageIsError: status >= 400,
       registrationEmailStatus,
+    });
+  }
+
+  function registrationEditValues(result) {
+    const { registration } = result;
+    const mobile = splitPhoneE164(registration.contactMobileE164);
+    const whatsapp = splitPhoneE164(registration.contactWhatsappE164);
+    return {
+      contactName: registration.contactName,
+      contactEmail: registration.contactEmail,
+      mobileCountryCode: mobile.countryCode,
+      mobileNumber: mobile.number,
+      mobileOtherCountryCode: mobile.otherCountryCode,
+      whatsappCountryCode: whatsapp.countryCode,
+      whatsappNumber: whatsapp.number,
+      whatsappOtherCountryCode: whatsapp.otherCountryCode,
+      whatsappSameAsMobile: Boolean(registration.contactWhatsappE164)
+        && registration.contactWhatsappE164 === registration.contactMobileE164,
+      whatsappConsent: Boolean(registration.whatsappConsentAt),
+      suggestions: registration.suggestions ?? '',
+      attendees: result.attendees.map((attendee) => ({
+        attendeeId: attendee.id,
+        name: attendee.name,
+        ageBand: attendee.ageBand,
+        willingToVolunteer: attendee.willingToVolunteer,
+        volunteerRoles: attendee.volunteerRoles ?? [],
+      })),
+      performances: result.performances.map((performance) => ({
+        title: performance.title,
+        participantNames: performance.participantNames,
+        participantCount: performance.participantCount,
+        durationMinutes: performance.durationMinutes,
+        compereIntroduction: performance.compereIntroduction,
+      })),
+    };
+  }
+
+  function renderRegistrationEditForm(request, reply, result, event, {
+    formAction,
+    statusCode = 200,
+    message = null,
+    values = registrationEditValues(result),
+    errors = {},
+  }) {
+    return renderRegistrationForm(request, reply, event, values, {
+      title: request.t('Edit your registration for {event}', { event: event.name }),
+      statusCode,
+      currentTime: now(),
+      editMode: true,
+      formAction,
+      message,
+      errors,
     });
   }
 
@@ -290,7 +410,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
       : request.query.cultural === 'updated'
         ? 'Cultural details updated. Other registration details remain unchanged.'
       : request.query.updated === '1'
-        ? 'Registration updated. Submit payment details again for the new total.'
+        ? 'Registration updated. Review the revised payment balance below.'
         : null;
     const registrationEmailStatus = ['sent', 'not-sent'].includes(request.query.email) ? request.query.email : null;
     return renderAccessStatus(request, reply, request.params.token, result, message, 200, registrationEmailStatus);
@@ -456,19 +576,169 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
   app.get('/register/edit/:token', async (request, reply) => {
     const result = await findRegistrationByAccessToken(db, request.params.token, now(), config.QR_PASS_ENCRYPTION_KEY);
     if (!result) return reply.code(404).view('core/views/error.eta', { title: 'Registration not found', message: 'This registration link is no longer valid.', requestId: request.id });
-    return renderAccessStatus(request, reply, request.params.token, result);
+    if (result.registration.status === 'cancelled') return reply.callNotFound();
+    const [event] = await db.select().from(events).where(eq(events.id, result.registration.eventId));
+    if (!event?.configSnapshot?.registration) throw new Error(`Event for registration '${result.registration.id}' is missing.`);
+    if (!result.registration.editEnabled) {
+      return renderAccessStatus(
+        request,
+        reply,
+        request.params.token,
+        result,
+        'Registration editing is not enabled for this family. Contact the organizers if you need help.',
+      );
+    }
+    return renderRegistrationEditForm(request, reply, result, event, {
+      formAction: `/register/edit/${request.params.token}`,
+    });
   });
 
   app.post('/register/edit/:token', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {
     const result = await findRegistrationByAccessToken(db, request.params.token, now(), config.QR_PASS_ENCRYPTION_KEY);
     if (!result) return reply.code(404).view('core/views/error.eta', { title: 'Registration not found', message: 'This registration link is no longer valid.', requestId: request.id });
-    return renderAccessStatus(request, reply, request.params.token, result, null, 409);
+    if (result.registration.status === 'cancelled') return reply.callNotFound();
+    const [event] = await db.select().from(events).where(eq(events.id, result.registration.eventId));
+    if (!event?.configSnapshot?.registration) throw new Error(`Event for registration '${result.registration.id}' is missing.`);
+    if (!result.registration.editEnabled) {
+      return renderAccessStatus(
+        request,
+        reply,
+        request.params.token,
+        result,
+        'Registration editing is not enabled for this family. Contact the organizers if you need help.',
+        409,
+      );
+    }
+
+    const values = normalizeRegistrationInput(request.body);
+    const validation = validateRegistration(
+      buildRegistrationSchema(event.configSnapshot.registration),
+      request.body,
+      (key, vars) => request.t(key, vars),
+    );
+    if (!validation.ok) {
+      return renderRegistrationEditForm(request, reply, result, event, {
+        formAction: `/register/edit/${request.params.token}`,
+        values,
+        errors: validation.errors,
+        message: request.t('Please fix the highlighted details below.'),
+        statusCode: 400,
+      });
+    }
+
+    try {
+      await updateRegistration(db, {
+        event,
+        registrationId: result.registration.id,
+        data: validation.data,
+        actor: 'public',
+        now: now(),
+      });
+      return reply.redirect(`/register/access/${request.params.token}?updated=1`, 303);
+    } catch (error) {
+      if (!(error instanceof RegistrationEditError)) throw error;
+      if (error.message === 'This registration link is no longer valid.') {
+        return reply.code(404).view('core/views/error.eta', {
+          title: request.t('Registration not found'),
+          message: request.t('This registration link is no longer valid.'),
+          requestId: request.id,
+        });
+      }
+      return renderRegistrationEditForm(request, reply, result, event, {
+        formAction: `/register/edit/${request.params.token}`,
+        values,
+        message: request.t(error.message),
+        statusCode: 409,
+      });
+    }
+  });
+
+  async function findAccountRegistrationEdit(request) {
+    if (!request.registrationAccount) return null;
+    const rows = await listHouseholdRegistrations(
+      db,
+      request.registrationAccount.household.id,
+      config.QR_PASS_ENCRYPTION_KEY,
+    );
+    const result = rows.find(({ registration }) => registration.id === request.params.registrationId);
+    if (!result || result.registration.status === 'cancelled') return null;
+    return { result, event: result.event };
+  }
+
+  app.get('/account/registrations/:registrationId/edit', async (request, reply) => {
+    if (!request.registrationAccount) {
+      return reply.redirect(`/login?message=${encodeURIComponent('Sign in to update your registration.')}`, 303);
+    }
+    const context = await findAccountRegistrationEdit(request);
+    if (!context) return reply.callNotFound();
+    if (!context.result.registration.editEnabled) {
+      return reply.code(409).view('core/views/error.eta', {
+        title: request.t('Registration editing is not enabled'),
+        message: request.t('Registration editing is not enabled for this family. Contact the organizers if you need help.'),
+        requestId: request.id,
+      });
+    }
+    return renderRegistrationEditForm(request, reply, context.result, context.event, {
+      formAction: `/account/registrations/${request.params.registrationId}/edit`,
+    });
+  });
+
+  app.post('/account/registrations/:registrationId/edit', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {
+    if (!request.registrationAccount) {
+      return reply.redirect(`/login?message=${encodeURIComponent('Sign in to update your registration.')}`, 303);
+    }
+    const context = await findAccountRegistrationEdit(request);
+    if (!context) return reply.callNotFound();
+    const { result, event } = context;
+    if (!result.registration.editEnabled) {
+      return reply.code(409).view('core/views/error.eta', {
+        title: request.t('Registration editing is not enabled'),
+        message: request.t('Registration editing is not enabled for this family. Contact the organizers if you need help.'),
+        requestId: request.id,
+      });
+    }
+    const values = normalizeRegistrationInput(request.body);
+    const validation = validateRegistration(
+      buildRegistrationSchema(event.configSnapshot.registration),
+      request.body,
+      (key, vars) => request.t(key, vars),
+    );
+    if (!validation.ok) {
+      return renderRegistrationEditForm(request, reply, result, event, {
+        formAction: `/account/registrations/${request.params.registrationId}/edit`,
+        values,
+        errors: validation.errors,
+        message: request.t('Please fix the highlighted details below.'),
+        statusCode: 400,
+      });
+    }
+
+    try {
+      await updateRegistration(db, {
+        event,
+        registrationId: result.registration.id,
+        ownerHouseholdId: request.registrationAccount.household.id,
+        actor: request.registrationAccount.household.email,
+        data: validation.data,
+        now: now(),
+      });
+      return reply.redirect('/account/registrations?updated=1', 303);
+    } catch (error) {
+      if (!(error instanceof RegistrationEditError)) throw error;
+      if (error.message === 'This registration link is no longer valid.') return reply.callNotFound();
+      return renderRegistrationEditForm(request, reply, result, event, {
+        formAction: `/account/registrations/${request.params.registrationId}/edit`,
+        values,
+        message: request.t(error.message),
+        statusCode: 409,
+      });
+    }
   });
 
   app.post('/register/access/:token/payment', { onRequest: submissionLimit, bodyLimit: 16 * 1024 }, async (request, reply) => {
     const result = await findRegistrationByAccessToken(db, request.params.token, now(), config.QR_PASS_ENCRYPTION_KEY);
     if (!result) return reply.code(404).view('core/views/error.eta', { title: 'Registration not found', message: 'This registration link is no longer valid.', requestId: request.id });
-    if (result.payment.status === 'confirmed') return reply.redirect(`/register/access/${request.params.token}`, 303);
+    if (result.balance.amountDueCents === 0) return reply.redirect(`/register/access/${request.params.token}`, 303);
     if (request.body?.paymentSent !== 'yes') {
       return renderAccessStatus(request, reply, request.params.token, result, 'Please confirm you sent the payment before submitting.', 400);
     }

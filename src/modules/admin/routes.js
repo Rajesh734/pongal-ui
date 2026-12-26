@@ -6,7 +6,7 @@ import { listSurveyExportRows, surveyCsv } from '../survey/export.js';
 import { isValidLocalDate, timestampInZone } from '../../core/time.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
 import { inTransaction, writeHistory } from '../../db/history.js';
-import { events as eventTable, feedbackSubmissions } from '../../db/schema/index.js';
+import { events as eventTable, feedbackSubmissions, registrationRefunds, registrations } from '../../db/schema/index.js';
 import { buildCulturalPerformanceSchema } from '../../shared/registration-schema.js';
 import {
   CulturalProgramError,
@@ -19,7 +19,14 @@ import {
   updatePortalCulturalPerformance,
   volunteerRows,
 } from './portal-reports.js';
-import { confirmRegistrationPayment, RegistrationEditError } from '../registration/service.js';
+import {
+  completeRegistrationRefund,
+  confirmRegistrationPayment,
+  enableRegistrationEdit,
+  RegistrationEditError,
+  RegistrationRefundError,
+  updateRefundNotificationStatus,
+} from '../registration/service.js';
 
 function registrationEvents(events) {
   return events.filter((event) => event.configSnapshot?.registration);
@@ -262,8 +269,46 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
     const status = selectStatus(request.query.status);
     const rows = event ? await listPortalRegistrations(db, { eventId: event.id, status }) : [];
     return reply.view('modules/admin/views/registrations.eta', {
-      title: request.t('Registrations'), adminEmail: request.adminEmail, events, event, status, rows,
+      title: request.t('Registrations'),
+      adminEmail: request.adminEmail,
+      events,
+      event,
+      status,
+      rows,
+      message: request.query.edit === 'enabled' ? request.t('Registration editing enabled.') : null,
+      csrfToken: issueCsrfToken(request, reply, config),
     });
+  });
+
+  app.post('/registrations/:registrationId/enable-edit', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send();
+    const status = selectStatus(request.query.status);
+    try {
+      await enableRegistrationEdit(db, {
+        eventId: event.id,
+        registrationId: request.params.registrationId,
+        adminEmail: request.adminEmail,
+        now: now(),
+      });
+      return reply.redirect(`/admin/registrations?event=${encodeURIComponent(event.slug)}&status=${encodeURIComponent(status)}&edit=enabled`, 303);
+    } catch (error) {
+      if (!(error instanceof RegistrationEditError)) throw error;
+      const rows = await listPortalRegistrations(db, { eventId: event.id, status });
+      return reply.code(404).view('modules/admin/views/registrations.eta', {
+        title: request.t('Registrations'),
+        adminEmail: request.adminEmail,
+        events,
+        event,
+        status,
+        rows,
+        message: request.t(error.message),
+        messageIsError: true,
+        csrfToken: issueCsrfToken(request, reply, config),
+      });
+    }
   });
 
   app.get('/registrations.csv', async (request, reply) => {
@@ -310,7 +355,10 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
     if (!db) return reply.code(404).send();
     const events = registrationEvents(await listEvents(db));
     const event = selectEvent(events, request.query.event);
-    const rows = event ? await listPortalRegistrations(db, { eventId: event.id, status: 'payment_pending' }) : [];
+    const rows = event
+      ? (await listPortalRegistrations(db, { eventId: event.id, status: 'all' }))
+          .filter((row) => row.payment?.status === 'pending')
+      : [];
     const message = request.query.confirmed === '1' ? request.t('Payment confirmed and entry pass issued.') : null;
     return reply.view('modules/admin/views/payments.eta', {
       title: request.t('Payments'), adminEmail: request.adminEmail, events, event, rows, message,
@@ -344,7 +392,8 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
       return reply.redirect(`/admin/payments?event=${encodeURIComponent(event.slug)}&confirmed=1`, 303);
     } catch (error) {
       if (error instanceof RegistrationEditError) {
-        const rows = await listPortalRegistrations(db, { eventId: event.id, status: 'payment_pending' });
+        const rows = (await listPortalRegistrations(db, { eventId: event.id, status: 'all' }))
+          .filter((row) => row.payment?.status === 'pending');
         return reply.code(409).view('modules/admin/views/payments.eta', {
           title: request.t('Payments'), adminEmail: request.adminEmail, events, event, rows,
           message: request.t(error.message), messageIsError: true, csrfToken: issueCsrfToken(request, reply, config),
@@ -352,6 +401,115 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
       }
       throw error;
     }
+  });
+
+  async function renderRefundPage(request, reply, events, event, {
+    message = null,
+    messageIsError = false,
+    statusCode = 200,
+  } = {}) {
+    const rows = event ? await listPortalRegistrations(db, { eventId: event.id, status: 'all' }) : [];
+    const refundsDue = rows.filter((row) => row.balance.refundDueCents > 0);
+    const notificationRetries = rows.flatMap((row) => row.refunds
+      .filter((refund) => refund.notificationStatus !== 'sent')
+      .map((refund) => ({ ...row, refund })));
+    const queryMessage = request.query.refund === 'completed'
+      ? request.t('Refund recorded and email sent.')
+      : request.query.refund === 'email-failed'
+        ? request.t('Refund recorded, but the email could not be sent. Try sending it again.')
+        : request.query.email === 'sent'
+          ? request.t('Refund email sent.')
+          : request.query.email === 'failed'
+            ? request.t('Refund email could not be sent. Try again.')
+            : null;
+    return reply.code(statusCode).view('modules/admin/views/refunds.eta', {
+      title: request.t('Refunds'),
+      adminEmail: request.adminEmail,
+      events,
+      event,
+      refundsDue,
+      notificationRetries,
+      message: message ?? queryMessage,
+      messageIsError: messageIsError || request.query.refund === 'email-failed' || request.query.email === 'failed',
+      csrfToken: issueCsrfToken(request, reply, config),
+    });
+  }
+
+  async function sendRefundNotification(request, event, registration, refund) {
+    let sent = false;
+    if (mailer?.sendRefundEmail && config.APP_BASE_URL) {
+      try {
+        sent = Boolean(await mailer.sendRefundEmail({
+          to: registration.contactEmail,
+          eventName: event.name,
+          name: registration.contactName,
+          amountCents: refund.amountCents,
+          link: new URL('/account/registrations', config.APP_BASE_URL).toString(),
+          t: (key, vars) => request.t(key, vars),
+        }));
+      } catch (error) {
+        request.log.error({ errorName: error?.name ?? 'Error' }, 'Refund email delivery failed');
+      }
+    }
+    await updateRefundNotificationStatus(db, {
+      eventId: event.id,
+      refundId: refund.id,
+      adminEmail: request.adminEmail,
+      status: sent ? 'sent' : 'failed',
+      now: now(),
+    });
+    return sent;
+  }
+
+  app.get('/refunds', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    return renderRefundPage(request, reply, events, event);
+  });
+
+  app.post('/refunds/:registrationId/complete', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send();
+    try {
+      const { registration, refund } = await completeRegistrationRefund(db, {
+        eventId: event.id,
+        registrationId: request.params.registrationId,
+        adminEmail: request.adminEmail,
+        now: now(),
+      });
+      const sent = await sendRefundNotification(request, event, registration, refund);
+      return reply.redirect(`/admin/refunds?event=${encodeURIComponent(event.slug)}&refund=${sent ? 'completed' : 'email-failed'}`, 303);
+    } catch (error) {
+      if (!(error instanceof RegistrationRefundError)) throw error;
+      return renderRefundPage(request, reply, events, event, {
+        message: request.t(error.message),
+        messageIsError: true,
+        statusCode: 409,
+      });
+    }
+  });
+
+  app.post('/refunds/:refundId/retry-email', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send();
+    const [row] = await db.select({ refund: registrationRefunds, registration: registrations })
+      .from(registrationRefunds)
+      .innerJoin(registrations, eq(registrations.id, registrationRefunds.registrationId))
+      .where(and(
+        eq(registrationRefunds.id, request.params.refundId),
+        eq(registrations.eventId, event.id),
+      ));
+    if (!row) return reply.callNotFound();
+    if (row.refund.notificationStatus === 'sent') {
+      return reply.redirect(`/admin/refunds?event=${encodeURIComponent(event.slug)}&email=sent`, 303);
+    }
+    const sent = await sendRefundNotification(request, event, row.registration, row.refund);
+    return reply.redirect(`/admin/refunds?event=${encodeURIComponent(event.slug)}&email=${sent ? 'sent' : 'failed'}`, 303);
   });
 
   async function volunteersPage(request, reply, { eventSlug, role }, message = null, statusCode = 200) {

@@ -16,7 +16,7 @@ import {
 import { buildApp } from '../src/server.js';
 import { createHouseholdSession, createOrLinkGoogleHousehold } from '../src/modules/auth/service.js';
 import { createHousehold } from '../src/db/repos/households.js';
-import { confirmRegistrationPayment, createRegistration } from '../src/modules/registration/service.js';
+import { confirmRegistrationPayment, createRegistration, enableRegistrationEdit, updateRegistration } from '../src/modules/registration/service.js';
 import { buildRegistrationSchema, validateRegistration } from '../src/shared/registration-schema.js';
 import { migratedMemoryDb, testConfig } from './helpers.js';
 
@@ -697,6 +697,217 @@ describe('registration routes', () => {
     expect(invalid.body).toContain('This registration link is no longer valid.');
   });
 
+  it('shows revised balances and accepts supplemental payment reports in guest and account views', async () => {
+    await setup();
+    const form = await app.inject('/register');
+    const created = await app.inject({ method: 'POST', url: '/register', ...csrfForm(form, registrationPayload()) });
+    const token = created.headers.location.match(/^\/register\/access\/([A-Za-z0-9_-]{43})\?/)?.[1];
+    const [registration] = await database.db.select().from(registrations);
+    const originalAttendees = await database.db.select().from(registrationAttendees)
+      .where(eq(registrationAttendees.registrationId, registration.id));
+    await confirmRegistrationPayment(database.db, {
+      eventId: registration.eventId,
+      registrationId: registration.id,
+      adminEmail: 'organizer@example.org',
+      qrEncryptionKey: QR_KEY,
+    });
+    await enableRegistrationEdit(database.db, {
+      eventId: registration.eventId,
+      registrationId: registration.id,
+      adminEmail: 'organizer@example.org',
+    });
+    const [event] = await database.db.select().from(events).where(eq(events.id, registration.eventId));
+    const update = validateRegistration(
+      buildRegistrationSchema(event.configSnapshot.registration),
+      registrationPayload({
+        attendees: [
+          ...originalAttendees.map((attendee) => ({
+            attendeeId: attendee.id,
+            name: attendee.name,
+            ageBand: attendee.ageBand,
+            willingToVolunteer: false,
+            volunteerRoles: [],
+          })),
+          { name: 'New adult', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] },
+        ],
+      }),
+    );
+    expect(update.ok).toBe(true);
+    await updateRegistration(database.db, {
+      event,
+      registrationId: registration.id,
+      data: update.data,
+    });
+
+    const guestStatus = await app.inject(`/register/access/${token}`);
+    expect(guestStatus.body).toContain('Revised registration total: $95.00');
+    expect(guestStatus.body).toContain('Confirmed payments: $60.00');
+    expect(guestStatus.body).toContain('Remaining balance: $35.00');
+    expect(guestStatus.body).toContain(`action="/register/access/${token}/payment"`);
+    expect(guestStatus.body).not.toContain('class="entry-pass"');
+
+    const { household } = await createOrLinkGoogleHousehold(database.db, {
+      email: 'priya@example.com',
+      name: 'Priya',
+      sub: 'google-sub-payment-balance',
+    });
+    const { token: accountToken } = await createHouseholdSession(database.db, household.id);
+    const accountCookie = `pongal_session=${accountToken}`;
+    const accountPage = await app.inject({ url: '/account/registrations', headers: { cookie: accountCookie } });
+    expect(accountPage.body).toContain('Confirmed payments: $60.00');
+    expect(accountPage.body).toContain('Remaining balance: $35.00');
+    expect(accountPage.body).toContain(`action="/account/registrations/${registration.id}/payment"`);
+
+    const supplemental = await app.inject({
+      method: 'POST',
+      url: `/account/registrations/${registration.id}/payment`,
+      ...csrfForm(accountPage, {
+        payerName: 'Priya Raman',
+        zelleReference: 'ZELLE-SUPPLEMENTAL',
+        paymentSent: 'yes',
+      }, accountCookie),
+    });
+    expect(supplemental.statusCode).toBe(303);
+    expect(supplemental.headers.location).toBe('/account/registrations?payment=sent');
+    const paymentRows = await database.db.select().from(registrationPayments)
+      .where(eq(registrationPayments.registrationId, registration.id));
+    const pendingPayment = paymentRows.find((payment) => payment.status === 'pending');
+    expect(pendingPayment).toMatchObject({
+      status: 'pending',
+      amountCents: 3500,
+      payerName: 'Priya Raman',
+      zelleReference: 'ZELLE-SUPPLEMENTAL',
+    });
+    const accountAfterSubmit = await app.inject({
+      url: supplemental.headers.location,
+      headers: { cookie: accountCookie },
+    });
+    expect(accountAfterSubmit.body).toContain('Additional payment submitted for organizer review.');
+    expect(accountAfterSubmit.body).not.toContain(`action="/account/registrations/${registration.id}/payment"`);
+    expect((await app.inject(`/register/access/${token}`)).body)
+      .toContain('You marked your Zelle payment as sent');
+  });
+
+  it('allows guest and household owners to edit registrations only when enabled', async () => {
+    let currentTime = new Date('2026-12-15T17:00:00.000Z');
+    await setup({ now: () => currentTime });
+    const form = await app.inject('/register');
+    const created = await app.inject({ method: 'POST', url: '/register', ...csrfForm(form, registrationPayload()) });
+    expect(created.statusCode).toBe(303);
+    const token = created.headers.location.match(/^\/register\/access\/([A-Za-z0-9_-]{43})\?/)?.[1];
+    const [registration] = await database.db.select().from(registrations);
+    const originalAttendees = await database.db.select()
+      .from(registrationAttendees)
+      .where(eq(registrationAttendees.registrationId, registration.id));
+    const disabled = await app.inject(`/register/edit/${token}`);
+    expect(disabled.body).toContain('Registration editing is not enabled for this family.');
+    expect(disabled.body).not.toContain(`action="/register/edit/${token}"`);
+    const invalidLink = await app.inject('/register/edit/not-a-valid-token');
+    expect(invalidLink.statusCode).toBe(404);
+
+    await enableRegistrationEdit(database.db, {
+      eventId: registration.eventId,
+      registrationId: registration.id,
+      adminEmail: 'organizer@example.org',
+      now: new Date('2026-12-16T17:00:00.000Z'),
+    });
+    const editPage = await app.inject(`/register/edit/${token}`);
+    const invalid = await app.inject({
+      method: 'POST',
+      url: `/register/edit/${token}`,
+      ...csrfForm(editPage, {
+        contactName: 'Priya',
+        contactEmail: 'priya@example.com',
+        mobileCountryCode: '+1',
+        mobileNumber: '6031234567',
+        attendeeId: originalAttendees.map(({ id }) => id),
+        attendeeName: ['Priya', '', 'Nila'],
+        attendeeAgeBand: ['11_plus', '5_to_10', 'under_5'],
+      }),
+    });
+    expect(invalid.statusCode).toBe(400);
+    const [afterInvalid] = await database.db.select().from(registrations).where(eq(registrations.id, registration.id));
+    expect(afterInvalid.editEnabled).toBe(true);
+
+    const update = await app.inject({
+      method: 'POST',
+      url: `/register/edit/${token}`,
+      ...csrfForm(editPage, {
+        contactName: 'Priya',
+        contactEmail: 'priya@example.com',
+        mobileCountryCode: '+1',
+        mobileNumber: '6031234567',
+        attendeeId: [originalAttendees[0].id, originalAttendees[1].id, ''],
+        attendeeName: ['Priya', 'Arun', 'Added member'],
+        attendeeAgeBand: ['11_plus', '5_to_10', '11_plus'],
+      }),
+    });
+    expect(update.statusCode).toBe(303);
+    const [updatedRegistration] = await database.db.select().from(registrations).where(eq(registrations.id, registration.id));
+    expect(updatedRegistration.totalCents).toBe(9500);
+    expect(updatedRegistration.editEnabled).toBe(false);
+    const attendees = await database.db.select()
+      .from(registrationAttendees)
+      .where(eq(registrationAttendees.registrationId, registration.id));
+    expect(attendees.filter(({ deletedAt }) => !deletedAt)).toHaveLength(3);
+    expect(attendees.find(({ name }) => name === 'Nila').deletedAt).toBeTruthy();
+
+    await enableRegistrationEdit(database.db, {
+      eventId: registration.eventId,
+      registrationId: registration.id,
+      adminEmail: 'organizer@example.org',
+      now: new Date('2026-12-17T17:00:00.000Z'),
+    });
+    const { household } = await createOrLinkGoogleHousehold(database.db, {
+      email: 'priya@example.com',
+      name: 'Priya',
+      sub: 'google-sub-registration-edit-owner',
+    });
+    const { token: ownerToken } = await createHouseholdSession(database.db, household.id);
+    const accountCookie = `pongal_session=${ownerToken}`;
+    const accountUrl = `/account/registrations/${registration.id}/edit`;
+    const accountPage = await app.inject({ url: accountUrl, headers: { cookie: accountCookie } });
+    expect(accountPage.statusCode).toBe(200);
+    expect(accountPage.body).toContain(`action="${accountUrl}"`);
+
+    const otherHousehold = await createHousehold(database.db, { email: 'other@example.com', name: 'Other family' }, 'public');
+    const { household: otherAccount } = await createOrLinkGoogleHousehold(database.db, {
+      email: otherHousehold.email,
+      name: otherHousehold.name,
+      sub: 'google-sub-registration-edit-other',
+    });
+    const { token: otherToken } = await createHouseholdSession(database.db, otherAccount.id);
+    const crossHousehold = await app.inject({ url: accountUrl, headers: { cookie: `pongal_session=${otherToken}` } });
+    expect(crossHousehold.statusCode).toBe(404);
+    expect(crossHousehold.body).not.toContain('Added member');
+
+    const currentAttendees = attendees.filter(({ deletedAt }) => !deletedAt);
+    const accountUpdate = await app.inject({
+      method: 'POST',
+      url: accountUrl,
+      ...csrfForm(accountPage, {
+        contactName: 'Priya',
+        contactEmail: 'priya@example.com',
+        mobileCountryCode: '+1',
+        mobileNumber: '6031234567',
+        attendeeId: currentAttendees.map(({ id }) => id),
+        attendeeName: currentAttendees.map(({ name }) => name),
+        attendeeAgeBand: currentAttendees.map(({ ageBand }) => ageBand),
+      }, accountCookie),
+    });
+    expect(accountUpdate.statusCode).toBe(303);
+    expect(accountUpdate.headers.location).toBe('/account/registrations?updated=1');
+    const [consumed] = await database.db.select().from(registrations).where(eq(registrations.id, registration.id));
+    expect(consumed.editEnabled).toBe(false);
+
+    await database.db.update(registrationAccessTokens)
+      .set({ expiresAt: new Date('2026-12-15T17:30:00.000Z') })
+      .where(eq(registrationAccessTokens.registrationId, registration.id));
+    currentTime = new Date('2026-12-15T18:00:00.000Z');
+    const expiredLink = await app.inject(`/register/edit/${token}`);
+    expect(expiredLink.statusCode).toBe(404);
+  });
+
   it('Signed-in registration uses the authenticated household', async () => {
     await setup();
     const { household } = await createOrLinkGoogleHousehold(database.db, {
@@ -704,6 +915,7 @@ describe('registration routes', () => {
       name: 'Priya',
       sub: 'google-sub-registration',
     });
+
     const { token } = await createHouseholdSession(database.db, household.id);
     const form = await app.inject({ url: '/register', headers: { cookie: `pongal_session=${token}` } });
     const response = await app.inject({

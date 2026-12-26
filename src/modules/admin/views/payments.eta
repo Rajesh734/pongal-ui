@@ -25,7 +25,7 @@
 <% it.rows.forEach((row) => { %>
             <tr>
               <td data-label="<%= it.t('Household') %>"><%= row.registration.contactName %> (<%= row.registration.contactEmail %>)</td>
-              <td data-label="<%= it.t('Amount due') %>">$<%= (row.payment?.amountCents ?? row.registration.totalCents) / 100 %></td>
+              <td data-label="<%= it.t('Amount due') %>">$<%= (row.balance.amountDueCents / 100).toFixed(2) %></td>
               <td data-label="<%= it.t('Payer') %>"><%= row.payment?.payerName ?? it.t('Not submitted') %></td>
               <td data-label="<%= it.t('Zelle reference') %>"><%= row.payment?.zelleReference ?? it.t('Not submitted') %></td>
               <td data-label="<%= it.t('Declared') %>"><%= row.payment?.declaredAt ? row.payment.declaredAt.toISOString() : it.t('Not submitted') %></td>

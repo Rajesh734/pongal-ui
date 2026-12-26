@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm';
 import { inTransaction, writeHistory } from '../../db/history.js';
 import {
   emailVerificationTokens,
@@ -10,6 +10,7 @@ import {
   registrationPayments,
   registrationPasses,
   registrationPerformances,
+  registrationRefunds,
   registrationVolunteerRoles,
   registrations,
 } from '../../db/schema/index.js';
@@ -39,11 +40,50 @@ export class PaymentDeclarationError extends Error {
   }
 }
 
+export class RegistrationRefundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'RegistrationRefundError';
+  }
+}
+
 export class RegistrationEditError extends Error {
   constructor(message) {
     super(message);
     this.name = 'RegistrationEditError';
   }
+}
+
+export function enableRegistrationEdit(db, { eventId, registrationId, adminEmail, now = new Date() }) {
+  return inTransaction(db, async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(registrations)
+      .where(and(
+        eq(registrations.id, registrationId),
+        eq(registrations.eventId, eventId),
+        isNull(registrations.deletedAt),
+        ne(registrations.status, 'cancelled'),
+      ));
+    if (!existing) throw new RegistrationEditError('Registration is no longer available.');
+
+    const [updated] = await tx
+      .update(registrations)
+      .set({ editEnabled: true, editEnabledBy: adminEmail, editEnabledAt: now, updatedAt: now })
+      .where(and(
+        eq(registrations.id, registrationId),
+        eq(registrations.eventId, eventId),
+        isNull(registrations.deletedAt),
+        ne(registrations.status, 'cancelled'),
+      ))
+      .returning();
+    if (!updated) throw new RegistrationEditError('Registration is no longer available.');
+    await writeHistory(tx, 'registration', updated.id, 'update', {
+      ...updated,
+      editPermission: { enabled: true, enabledBy: adminEmail, enabledAt: now },
+    }, adminEmail);
+    return updated;
+  });
 }
 
 function makeAccessToken() {
@@ -199,14 +239,21 @@ export async function findRegistrationByAccessToken(db, rawToken, now = new Date
     .from(registrations)
     .where(and(eq(registrations.id, accessToken.registrationId), isNull(registrations.deletedAt)));
   if (!registration) return null;
-  const [[household], attendees, performances, [payment], volunteerRoles, [pass]] = await Promise.all([
+  const [[household], attendees, performances, payments, refunds, volunteerRoles, [pass]] = await Promise.all([
     db.select().from(households).where(eq(households.id, registration.householdId)),
-    db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id)),
+    db.select().from(registrationAttendees).where(and(
+      eq(registrationAttendees.registrationId, registration.id),
+      isNull(registrationAttendees.deletedAt),
+    )),
     db.select().from(registrationPerformances).where(eq(registrationPerformances.registrationId, registration.id)),
-    db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)),
+    db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)).orderBy(asc(registrationPayments.createdAt)),
+    db.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registration.id)),
     db.select().from(registrationVolunteerRoles)
       .innerJoin(registrationAttendees, eq(registrationAttendees.id, registrationVolunteerRoles.attendeeId))
-      .where(eq(registrationAttendees.registrationId, registration.id)),
+      .where(and(
+        eq(registrationAttendees.registrationId, registration.id),
+        isNull(registrationAttendees.deletedAt),
+      )),
     db.select().from(registrationPasses).where(eq(registrationPasses.registrationId, registration.id)),
   ]);
   const rolesByAttendee = new Map();
@@ -215,13 +262,20 @@ export async function findRegistrationByAccessToken(db, rawToken, now = new Date
     roles.push(role.roleCode);
     rolesByAttendee.set(role.attendeeId, roles);
   }
+  const balance = calculateRegistrationBalance(registration.totalCents, payments, refunds);
+  const payment = selectCurrentPayment(payments);
   return {
     registration,
     household,
     attendees: attendees.map((attendee) => ({ ...attendee, volunteerRoles: rolesByAttendee.get(attendee.id) ?? [] })),
     performances,
     payment,
-    entryPass: payment?.status === 'confirmed' && pass ? revealProtectedPass(pass, qrEncryptionKey) : null,
+    payments,
+    refunds,
+    balance,
+    entryPass: registration.status === 'confirmed' && balance.amountDueCents === 0 && pass
+      ? revealProtectedPass(pass, qrEncryptionKey)
+      : null,
   };
 }
 
@@ -234,35 +288,192 @@ export async function listHouseholdRegistrations(db, householdId, qrEncryptionKe
     .orderBy(desc(registrations.createdAt));
 
   return Promise.all(rows.map(async ({ registration, event }) => {
-    const [[payment], attendees, performances, [pass]] = await Promise.all([
-      db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)),
-      db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id)),
+    const [payments, refunds, attendees, performances, volunteerRoles, [pass]] = await Promise.all([
+      db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)).orderBy(asc(registrationPayments.createdAt)),
+      db.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registration.id)),
+      db.select().from(registrationAttendees).where(and(
+        eq(registrationAttendees.registrationId, registration.id),
+        isNull(registrationAttendees.deletedAt),
+      )),
       db.select().from(registrationPerformances).where(eq(registrationPerformances.registrationId, registration.id)),
+      db.select({
+        attendeeId: registrationVolunteerRoles.attendeeId,
+        roleCode: registrationVolunteerRoles.roleCode,
+      })
+        .from(registrationVolunteerRoles)
+        .innerJoin(registrationAttendees, eq(registrationAttendees.id, registrationVolunteerRoles.attendeeId))
+        .where(and(
+          eq(registrationAttendees.registrationId, registration.id),
+          isNull(registrationAttendees.deletedAt),
+        )),
       db.select().from(registrationPasses).where(eq(registrationPasses.registrationId, registration.id)),
     ]);
+    const rolesByAttendee = new Map();
+    for (const { attendeeId, roleCode } of volunteerRoles) {
+      const roles = rolesByAttendee.get(attendeeId) ?? [];
+      roles.push(roleCode);
+      rolesByAttendee.set(attendeeId, roles);
+    }
+    const balance = calculateRegistrationBalance(registration.totalCents, payments, refunds);
+    const payment = selectCurrentPayment(payments);
     return {
       registration,
       event,
       payment,
-      attendees,
+      payments,
+      refunds,
+      balance,
+      attendees: attendees.map((attendee) => ({
+        ...attendee,
+        volunteerRoles: rolesByAttendee.get(attendee.id) ?? [],
+      })),
       performances,
-      entryPass: payment?.status === 'confirmed' && pass ? revealProtectedPass(pass, qrEncryptionKey) : null,
+      entryPass: registration.status === 'confirmed' && balance.amountDueCents === 0 && pass
+        ? revealProtectedPass(pass, qrEncryptionKey)
+        : null,
     };
   }));
 }
 
-export function updateRegistration(db, { event, registrationId, data, now = new Date() }) {
+function selectCurrentPayment(payments) {
+  return payments.find((payment) => payment.status === 'pending') ?? payments.at(-1) ?? null;
+}
+
+export function calculateRegistrationBalance(totalCents, payments = [], refunds = []) {
+  const confirmedPaymentsCents = payments
+    .filter((payment) => payment.status === 'confirmed')
+    .reduce((sum, payment) => sum + payment.amountCents, 0);
+  const completedRefundsCents = refunds.reduce((sum, refund) => sum + refund.amountCents, 0);
+  return {
+    confirmedPaymentsCents,
+    completedRefundsCents,
+    amountDueCents: Math.max(totalCents - confirmedPaymentsCents + completedRefundsCents, 0),
+    refundDueCents: Math.max(confirmedPaymentsCents - completedRefundsCents - totalCents, 0),
+  };
+}
+
+export function completeRegistrationRefund(db, { eventId, registrationId, adminEmail, now = new Date() }) {
   return inTransaction(db, async (tx) => {
+    const [registration] = await tx.select().from(registrations).where(and(
+      eq(registrations.id, registrationId),
+      eq(registrations.eventId, eventId),
+      isNull(registrations.deletedAt),
+      ne(registrations.status, 'cancelled'),
+    )).for('update');
+    if (!registration) throw new RegistrationRefundError('This registration is no longer available.');
+    const [payments, refunds] = await Promise.all([
+      tx.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)),
+      tx.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registration.id)),
+    ]);
+    const balance = calculateRegistrationBalance(registration.totalCents, payments, refunds);
+    if (balance.refundDueCents <= 0) throw new RegistrationRefundError('There is no refund currently due for this registration.');
+
+    const [refund] = await tx.insert(registrationRefunds).values({
+      registrationId: registration.id,
+      amountCents: balance.refundDueCents,
+      completedBy: adminEmail,
+      completedAt: now,
+      notificationStatus: 'pending',
+      createdAt: now,
+    }).returning();
+    await writeHistory(tx, 'registration_refund', refund.id, 'create', refund, adminEmail);
+    await writeHistory(tx, 'registration', registration.id, 'update', {
+      before: { registration, payments, refunds, balance },
+      after: {
+        registration,
+        payments,
+        refunds: [...refunds, refund],
+        balance: calculateRegistrationBalance(registration.totalCents, payments, [...refunds, refund]),
+      },
+    }, adminEmail);
+    return { registration, refund, balance };
+  });
+}
+
+export function updateRefundNotificationStatus(db, {
+  eventId,
+  refundId,
+  adminEmail,
+  status,
+  now = new Date(),
+}) {
+  if (!['sent', 'failed'].includes(status)) throw new TypeError('Refund notification status must be sent or failed.');
+  return inTransaction(db, async (tx) => {
+    const [existing] = await tx.select({ refund: registrationRefunds, registration: registrations })
+      .from(registrationRefunds)
+      .innerJoin(registrations, eq(registrations.id, registrationRefunds.registrationId))
+      .where(and(
+        eq(registrationRefunds.id, refundId),
+        eq(registrations.eventId, eventId),
+      ));
+    if (!existing) throw new RegistrationRefundError('Refund record is no longer available.');
+    if (existing.refund.notificationStatus === 'sent') return { refund: existing.refund, alreadySent: true };
+
+    const [refund] = await tx.update(registrationRefunds)
+      .set({
+        notificationStatus: status,
+        notificationSentAt: status === 'sent' ? now : null,
+      })
+      .where(and(
+        eq(registrationRefunds.id, refundId),
+        ne(registrationRefunds.notificationStatus, 'sent'),
+      ))
+      .returning();
+    if (!refund) throw new RegistrationRefundError('Refund notification status changed. Reload the refund queue.');
+    await writeHistory(tx, 'registration_refund', refund.id, 'update', refund, adminEmail);
+    return { refund, alreadySent: false };
+  });
+}
+
+export function updateRegistration(db, {
+  event,
+  registrationId,
+  data,
+  ownerHouseholdId = null,
+  actor = 'public',
+  now = new Date(),
+}) {
+  return inTransaction(db, async (tx) => {
+    const filters = [
+      eq(registrations.id, registrationId),
+      eq(registrations.eventId, event.id),
+      isNull(registrations.deletedAt),
+    ];
+    if (ownerHouseholdId) filters.push(eq(registrations.householdId, ownerHouseholdId));
     const [existing] = await tx
       .select()
       .from(registrations)
-      .where(and(eq(registrations.id, registrationId), eq(registrations.eventId, event.id), isNull(registrations.deletedAt)));
+      .where(and(...filters));
     if (!existing) throw new RegistrationEditError('This registration link is no longer valid.');
-    if (existing.status !== 'payment_pending') {
-      throw new RegistrationEditError('A confirmed registration cannot be changed here. Contact the organizers for help.');
+    if (existing.status === 'cancelled') throw new RegistrationEditError('This registration is no longer available.');
+    if (!existing.editEnabled) {
+      throw new RegistrationEditError('Registration editing is not enabled for this family. Contact the organizers if you need help.');
     }
 
-    const household = await findOrUpdateHousehold(tx, data, existing.householdId, now);
+    const oldAttendees = await tx
+      .select()
+      .from(registrationAttendees)
+      .where(and(eq(registrationAttendees.registrationId, existing.id), isNull(registrationAttendees.deletedAt)));
+    const oldAttendeeIds = new Set(oldAttendees.map((attendee) => attendee.id));
+    const submittedAttendeeIds = data.attendees.map((attendee) => attendee.attendeeId).filter(Boolean);
+    if (new Set(submittedAttendeeIds).size !== submittedAttendeeIds.length
+      || submittedAttendeeIds.some((attendeeId) => !oldAttendeeIds.has(attendeeId))) {
+      throw new RegistrationEditError('One or more attendees are no longer available. Reload the form and try again.');
+    }
+    const oldRoles = oldAttendeeIds.size
+      ? await tx.select().from(registrationVolunteerRoles).where(inArray(registrationVolunteerRoles.attendeeId, [...oldAttendeeIds]))
+      : [];
+    const oldRolesByAttendee = new Map();
+    for (const role of oldRoles) {
+      const roles = oldRolesByAttendee.get(role.attendeeId) ?? [];
+      roles.push(role.roleCode);
+      oldRolesByAttendee.set(role.attendeeId, roles);
+    }
+    const oldPerformances = await tx
+      .select()
+      .from(registrationPerformances)
+      .where(eq(registrationPerformances.registrationId, existing.id));
+
     const [registration] = await tx
       .update(registrations)
       .set({
@@ -270,60 +481,131 @@ export function updateRegistration(db, { event, registrationId, data, now = new 
         contactEmail: normalizeEmail(data.contactEmail),
         contactMobileE164: data.mobileE164,
         contactWhatsappE164: data.whatsappE164,
-        whatsappConsentAt: data.whatsappE164 ? now : null,
+        whatsappConsentAt: data.whatsappE164 && data.whatsappConsent ? now : null,
         totalCents: data.totalCents,
+        editEnabled: false,
         updatedAt: now,
       })
-      .where(eq(registrations.id, existing.id))
+      .where(and(
+        ...filters,
+        eq(registrations.editEnabled, true),
+        ne(registrations.status, 'cancelled'),
+      ))
       .returning();
-
-    const oldAttendees = await tx.select({ id: registrationAttendees.id }).from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id));
-    if (oldAttendees.length) {
-      await tx.delete(registrationVolunteerRoles).where(inArray(registrationVolunteerRoles.attendeeId, oldAttendees.map((attendee) => attendee.id)));
+    if (!registration) {
+      throw new RegistrationEditError('Registration editing is not enabled for this family. Contact the organizers if you need help.');
     }
-    await tx.delete(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id));
+
+    const submittedAttendeeIdSet = new Set(submittedAttendeeIds);
+    const removedAttendeeIds = oldAttendees.map((attendee) => attendee.id).filter((attendeeId) => !submittedAttendeeIdSet.has(attendeeId));
+    if (removedAttendeeIds.length) {
+      await tx.update(registrationAttendees)
+        .set({ deletedAt: now })
+        .where(and(inArray(registrationAttendees.id, removedAttendeeIds), isNull(registrationAttendees.deletedAt)));
+    }
     await tx.delete(registrationPerformances).where(eq(registrationPerformances.registrationId, registration.id));
 
-    const attendees = await tx
-      .insert(registrationAttendees)
-      .values(data.attendees.map((attendee) => ({
-        registrationId: registration.id,
+    const attendees = [];
+    for (const attendee of data.attendees) {
+      const attendeeValues = {
         name: attendee.name,
         ageBand: attendee.ageBand,
         feeCents: attendee.feeCents,
         willingToVolunteer: attendee.willingToVolunteer,
-        createdAt: now,
-      })))
-      .returning();
-    const roleRows = data.attendees.flatMap((attendee, index) =>
-      attendee.volunteerRoles.map((roleCode) => ({ attendeeId: attendees[index].id, roleCode })),
-    );
-    if (roleRows.length) await tx.insert(registrationVolunteerRoles).values(roleRows);
+      };
+      const [savedAttendee] = attendee.attendeeId
+        ? await tx.update(registrationAttendees)
+            .set(attendeeValues)
+            .where(and(
+              eq(registrationAttendees.id, attendee.attendeeId),
+              eq(registrationAttendees.registrationId, registration.id),
+              isNull(registrationAttendees.deletedAt),
+            ))
+            .returning()
+        : await tx.insert(registrationAttendees)
+            .values({ registrationId: registration.id, ...attendeeValues, createdAt: now })
+            .returning();
+      if (!savedAttendee) throw new RegistrationEditError('One or more attendees are no longer available. Reload the form and try again.');
+      if (attendee.attendeeId) {
+        await tx.delete(registrationVolunteerRoles).where(eq(registrationVolunteerRoles.attendeeId, savedAttendee.id));
+      }
+      if (attendee.volunteerRoles.length) {
+        await tx.insert(registrationVolunteerRoles).values(attendee.volunteerRoles.map((roleCode) => ({
+          attendeeId: savedAttendee.id,
+          roleCode,
+        })));
+      }
+      attendees.push({ ...savedAttendee, volunteerRoles: attendee.volunteerRoles });
+    }
     const performances = data.performances.length
       ? await tx
           .insert(registrationPerformances)
           .values(data.performances.map((performance) => ({ registrationId: registration.id, ...performance, createdAt: now })))
           .returning()
       : [];
-    const [payment] = await tx
-      .update(registrationPayments)
-      .set({
-        amountCents: data.totalCents,
-        payerName: null,
-        zelleReference: null,
-        declaredAt: null,
-        updatedAt: now,
-      })
-      .where(eq(registrationPayments.registrationId, registration.id))
-      .returning();
-
-    await writeHistory(tx, 'registration', registration.id, 'update', {
+    const [household] = await tx.select().from(households).where(eq(households.id, existing.householdId));
+    const [paymentRows, refunds] = await Promise.all([
+      tx.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)),
+      tx.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registration.id)),
+    ]);
+    const balance = calculateRegistrationBalance(registration.totalCents, paymentRows, refunds);
+    let pendingPayment = paymentRows.find((payment) => payment.status === 'pending');
+    if (pendingPayment && pendingPayment.amountCents !== balance.amountDueCents) {
+      const [updatedPendingPayment] = await tx.update(registrationPayments)
+        .set({
+          amountCents: balance.amountDueCents,
+          payerName: null,
+          zelleReference: null,
+          declaredAt: null,
+          updatedAt: now,
+        })
+        .where(and(
+          eq(registrationPayments.id, pendingPayment.id),
+          eq(registrationPayments.status, 'pending'),
+        ))
+        .returning();
+      if (!updatedPendingPayment) throw new RegistrationEditError('Payment status changed. Reload the registration and try again.');
+      pendingPayment = updatedPendingPayment;
+      await writeHistory(tx, 'registration_payment', pendingPayment.id, 'update', pendingPayment, actor);
+    } else if (!pendingPayment && registration.status === 'payment_pending') {
+      [pendingPayment] = await tx.insert(registrationPayments)
+        .values({
+          registrationId: registration.id,
+          amountCents: balance.amountDueCents,
+          status: 'pending',
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      await writeHistory(tx, 'registration_payment', pendingPayment.id, 'create', pendingPayment, actor);
+    }
+    const paymentsAfter = await tx.select().from(registrationPayments)
+      .where(eq(registrationPayments.registrationId, registration.id));
+    const afterAttendees = attendees.map((attendee) => attendee);
+    const beforeAttendees = oldAttendees.map((attendee) => ({
+      ...attendee,
+      volunteerRoles: oldRolesByAttendee.get(attendee.id) ?? [],
+    }));
+    const after = {
       ...registration,
-      attendees: attendees.map((attendee, index) => ({ ...attendee, volunteerRoles: data.attendees[index].volunteerRoles })),
+      attendees: afterAttendees,
       performances,
-    }, 'public');
-    if (payment) await writeHistory(tx, 'registration_payment', payment.id, 'update', payment, 'public');
-    return { registration, household, attendees, performances, payment };
+      payments: paymentsAfter,
+    };
+    await writeHistory(tx, 'registration', registration.id, 'update', {
+      ...after,
+      before: { registration: existing, attendees: beforeAttendees, performances: oldPerformances, payments: paymentRows },
+      after,
+    }, actor);
+    return {
+      registration,
+      household,
+      attendees,
+      performances,
+      payment: pendingPayment ?? paymentsAfter.at(-1) ?? null,
+      payments: paymentsAfter,
+      balance,
+    };
   });
 }
 
@@ -392,13 +674,56 @@ export function declarePaymentSent(db, { registrationId, payerName, zelleReferen
   }
 
   return inTransaction(db, async (tx) => {
-    const [payment] = await tx.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registrationId));
-    if (!payment || payment.status === 'confirmed') return payment ?? null;
+    const [registration] = await tx.select().from(registrations).where(and(
+      eq(registrations.id, registrationId),
+      isNull(registrations.deletedAt),
+      ne(registrations.status, 'cancelled'),
+    ));
+    if (!registration) return null;
+    const [payments, refunds] = await Promise.all([
+      tx.select().from(registrationPayments)
+        .where(eq(registrationPayments.registrationId, registrationId))
+        .orderBy(asc(registrationPayments.createdAt)),
+      tx.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registrationId)),
+    ]);
+    const balance = calculateRegistrationBalance(registration.totalCents, payments, refunds);
+    if (balance.amountDueCents === 0) return null;
+    let payment = payments.find((row) => row.status === 'pending');
+    if (!payment) {
+      if (registration.status !== 'confirmed') return null;
+      [payment] = await tx.insert(registrationPayments).values({
+        registrationId,
+        amountCents: balance.amountDueCents,
+        status: 'pending',
+        createdAt: now,
+        updatedAt: now,
+      }).returning();
+      await writeHistory(tx, 'registration_payment', payment.id, 'create', payment, 'public');
+    } else if (payment.amountCents !== balance.amountDueCents) {
+      [payment] = await tx.update(registrationPayments)
+        .set({
+          amountCents: balance.amountDueCents,
+          payerName: null,
+          zelleReference: null,
+          declaredAt: null,
+          updatedAt: now,
+        })
+        .where(and(
+          eq(registrationPayments.id, payment.id),
+          eq(registrationPayments.status, 'pending'),
+        ))
+        .returning();
+      if (!payment) throw new PaymentDeclarationError('Payment status changed. Reload the registration and try again.');
+    }
     const [updated] = await tx
       .update(registrationPayments)
       .set({ payerName: cleanPayerName, zelleReference: cleanReference, declaredAt: now, updatedAt: now })
-      .where(eq(registrationPayments.id, payment.id))
+      .where(and(
+        eq(registrationPayments.id, payment.id),
+        eq(registrationPayments.status, 'pending'),
+      ))
       .returning();
+    if (!updated) throw new PaymentDeclarationError('Payment status changed. Reload the registration and try again.');
     await writeHistory(tx, 'registration_payment', updated.id, 'update', updated, 'public');
     return updated;
   });
@@ -408,16 +733,37 @@ export function confirmRegistrationPayment(db, { eventId, registrationId, adminE
   return inTransaction(db, async (tx) => {
     const [registration] = await tx.select().from(registrations).where(and(eq(registrations.id, registrationId), eq(registrations.eventId, eventId)));
     if (!registration || registration.deletedAt) throw new RegistrationEditError('This registration is no longer available.');
-    const [payment] = await tx.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registrationId));
-    if (!payment) throw new RegistrationEditError('Payment record is missing for this registration.');
-
-    if (payment.status === 'confirmed') {
+    if (registration.status === 'cancelled') throw new RegistrationEditError('This registration is no longer available.');
+    const [payments, refunds] = await Promise.all([
+      tx.select().from(registrationPayments)
+        .where(eq(registrationPayments.registrationId, registrationId))
+        .orderBy(asc(registrationPayments.createdAt)),
+      tx.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registrationId)),
+    ]);
+    let payment = payments.find((row) => row.status === 'pending');
+    if (!payment) {
       const [existingPass] = await tx.select().from(registrationPasses).where(eq(registrationPasses.registrationId, registrationId));
-      if (!existingPass) throw new RegistrationEditError('Confirmed payment has no entry pass. Contact support.');
-      return { registration, payment, pass: existingPass, token: revealProtectedPass(existingPass, qrEncryptionKey), alreadyConfirmed: true };
+      if (!existingPass) throw new RegistrationEditError('Payment record is missing for this registration.');
+      const confirmedPayment = payments.findLast((row) => row.status === 'confirmed');
+      if (!confirmedPayment) throw new RegistrationEditError('Payment record is missing for this registration.');
+      return {
+        registration,
+        payment: confirmedPayment,
+        pass: existingPass,
+        token: revealProtectedPass(existingPass, qrEncryptionKey),
+        alreadyConfirmed: true,
+      };
     }
-    if (registration.status !== 'payment_pending') throw new RegistrationEditError('This registration is not awaiting payment.');
-    if (payment.amountCents !== registration.totalCents) throw new RegistrationEditError('Payment amount no longer matches the registration total.');
+    if (registration.status !== 'payment_pending' && registration.status !== 'confirmed') {
+      throw new RegistrationEditError('This registration is not awaiting payment.');
+    }
+    const balance = calculateRegistrationBalance(registration.totalCents, payments, refunds);
+    if (payment.amountCents !== balance.amountDueCents) {
+      throw new RegistrationEditError(registration.status === 'confirmed'
+        ? 'The additional payment amount no longer matches the outstanding balance.'
+        : 'Payment amount no longer matches the registration total.');
+    }
+    if (balance.amountDueCents === 0) throw new RegistrationEditError('No payment is currently due.');
 
     const [confirmedPayment] = await tx
       .update(registrationPayments)
@@ -425,30 +771,37 @@ export function confirmRegistrationPayment(db, { eventId, registrationId, adminE
       .where(and(eq(registrationPayments.id, payment.id), eq(registrationPayments.status, 'pending')))
       .returning();
     if (!confirmedPayment) throw new RegistrationEditError('Payment status changed. Reload the payment queue.');
-    const [confirmedRegistration] = await tx
-      .update(registrations)
-      .set({ status: 'confirmed', updatedAt: now })
-      .where(and(eq(registrations.id, registration.id), eq(registrations.status, 'payment_pending')))
-      .returning();
-    if (!confirmedRegistration) throw new RegistrationEditError('Registration status changed. Reload the payment queue.');
+    const [updatedRegistration] = registration.status === 'payment_pending'
+      ? await tx.update(registrations)
+          .set({ status: 'confirmed', updatedAt: now })
+          .where(and(eq(registrations.id, registration.id), eq(registrations.status, 'payment_pending')))
+          .returning()
+      : [registration];
+    if (!updatedRegistration) throw new RegistrationEditError('Registration status changed. Reload the payment queue.');
+    let [pass] = await tx.select().from(registrationPasses).where(eq(registrationPasses.registrationId, registrationId));
+    let token;
+    if (pass) {
+      token = revealProtectedPass(pass, qrEncryptionKey);
+    } else {
+      const protectedPass = createProtectedPass(qrEncryptionKey);
+      [pass] = await tx
+        .insert(registrationPasses)
+        .values({
+          registrationId,
+          tokenHash: protectedPass.tokenHash,
+          encryptedToken: protectedPass.encryptedToken,
+          encryptionIv: protectedPass.encryptionIv,
+          authTag: protectedPass.authTag,
+          keyVersion: protectedPass.keyVersion,
+          issuedAt: now,
+        })
+        .returning();
+      token = protectedPass.token;
+      await writeHistory(tx, 'registration_pass', pass.id, 'create', { registrationId, keyVersion: pass.keyVersion, issuedAt: pass.issuedAt }, adminEmail);
+    }
 
-    const protectedPass = createProtectedPass(qrEncryptionKey);
-    const [pass] = await tx
-      .insert(registrationPasses)
-      .values({
-        registrationId,
-        tokenHash: protectedPass.tokenHash,
-        encryptedToken: protectedPass.encryptedToken,
-        encryptionIv: protectedPass.encryptionIv,
-        authTag: protectedPass.authTag,
-        keyVersion: protectedPass.keyVersion,
-        issuedAt: now,
-      })
-      .returning();
-
-    await writeHistory(tx, 'registration', registrationId, 'update', confirmedRegistration, adminEmail);
+    await writeHistory(tx, 'registration', registrationId, 'update', updatedRegistration, adminEmail);
     await writeHistory(tx, 'registration_payment', confirmedPayment.id, 'update', confirmedPayment, adminEmail);
-    await writeHistory(tx, 'registration_pass', pass.id, 'create', { registrationId, keyVersion: pass.keyVersion, issuedAt: pass.issuedAt }, adminEmail);
-    return { registration: confirmedRegistration, payment: confirmedPayment, pass, token: protectedPass.token, alreadyConfirmed: false };
+    return { registration: updatedRegistration, payment: confirmedPayment, pass, token, alreadyConfirmed: false };
   });
 }

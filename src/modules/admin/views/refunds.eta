@@ -1,0 +1,69 @@
+<% layout('../../survey/views/layout', { title: it.title }) %>
+    <section class="card admin-home">
+      <p class="admin-banner"><%~ it.t('Signed in as {email}', { email: '<strong>' + it.esc(it.adminEmail) + '</strong>' }) %></p>
+      <h1><%= it.t('Refunds') %></h1>
+      <% if (it.message) { %>
+      <p class="notice" role="<%= it.messageIsError ? 'alert' : 'status' %>"><%= it.message %></p>
+      <% } %>
+      <form method="get" action="/admin/refunds" class="admin-filters">
+        <label for="event"><%= it.t('Event') %></label>
+        <select id="event" name="event">
+<% it.events.forEach((event) => { %>
+          <option value="<%= event.slug %>" <%= it.event?.id === event.id ? 'selected' : '' %>><%= event.name %></option>
+<% }) %>
+        </select>
+        <button class="button" type="submit"><%= it.t('Filter') %></button>
+      </form>
+      <h2><%= it.t('Refunds due') %></h2>
+<% if (!it.refundsDue.length) { %>
+      <p class="muted"><%= it.t('No refunds are currently due.') %></p>
+<% } else { %>
+      <div class="table-scroll table-stack">
+        <table>
+          <thead><tr><th><%= it.t('Household') %></th><th><%= it.t('Registration total') %></th><th><%= it.t('Confirmed payments') %></th><th><%= it.t('Refund due') %></th><th><%= it.t('Action') %></th></tr></thead>
+          <tbody>
+<% it.refundsDue.forEach((row) => { %>
+            <tr>
+              <td data-label="<%= it.t('Household') %>"><%= row.registration.contactName %> (<%= row.registration.contactEmail %>)</td>
+              <td data-label="<%= it.t('Registration total') %>">$<%= (row.registration.totalCents / 100).toFixed(2) %></td>
+              <td data-label="<%= it.t('Confirmed payments') %>">$<%= (row.balance.confirmedPaymentsCents / 100).toFixed(2) %></td>
+              <td data-label="<%= it.t('Refund due') %>">$<%= (row.balance.refundDueCents / 100).toFixed(2) %></td>
+              <td data-label="<%= it.t('Action') %>">
+                <form method="post" action="/admin/refunds/<%= row.registration.id %>/complete?event=<%= it.event.slug %>">
+                  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+                  <button class="button" type="submit"><%= it.t('Mark refund complete') %></button>
+                </form>
+              </td>
+            </tr>
+<% }) %>
+          </tbody>
+        </table>
+      </div>
+<% } %>
+      <h2><%= it.t('Refund email notifications') %></h2>
+<% if (!it.notificationRetries.length) { %>
+      <p class="muted"><%= it.t('No refund emails need attention.') %></p>
+<% } else { %>
+      <div class="table-scroll table-stack">
+        <table>
+          <thead><tr><th><%= it.t('Household') %></th><th><%= it.t('Refund amount') %></th><th><%= it.t('Email status') %></th><th><%= it.t('Action') %></th></tr></thead>
+          <tbody>
+<% it.notificationRetries.forEach((row) => { %>
+            <tr>
+              <td data-label="<%= it.t('Household') %>"><%= row.registration.contactName %> (<%= row.registration.contactEmail %>)</td>
+              <td data-label="<%= it.t('Refund amount') %>">$<%= (row.refund.amountCents / 100).toFixed(2) %></td>
+              <td data-label="<%= it.t('Email status') %>"><%= it.t(row.refund.notificationStatus === 'failed' ? 'Failed' : 'Pending') %></td>
+              <td data-label="<%= it.t('Action') %>">
+                <form method="post" action="/admin/refunds/<%= row.refund.id %>/retry-email?event=<%= it.event.slug %>">
+                  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+                  <button class="button" type="submit"><%= it.t('Retry refund email') %></button>
+                </form>
+              </td>
+            </tr>
+<% }) %>
+          </tbody>
+        </table>
+      </div>
+<% } %>
+      <p class="muted"><%= it.t('Mark a refund complete only after you have sent the refund to the household.') %></p>
+    </section>

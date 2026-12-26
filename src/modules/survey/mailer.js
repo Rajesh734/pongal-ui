@@ -92,6 +92,23 @@ export function registrationConfirmedEmail({ eventName, name, link, qrPng, t = f
   return { subject: t('{event} payment confirmed', { event: eventName }), ...message };
 }
 
+export function registrationRefundEmail({ eventName, name, amountCents, link, t = format }) {
+  const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amountCents / 100);
+  const message = brandedEmail({
+    t,
+    greeting: t('Hello, {name},', { name }),
+    paragraphs: [
+      t('The organizers have completed the refund for your {event} registration.', { event: eventName }),
+      t('Refund amount: {amount}', { amount }),
+    ],
+    highlight: t('Your {amount} refund for {event} has been processed.', { amount, event: eventName }),
+    link,
+    linkText: t('View your registration'),
+    note: t('Contact the organizers if you need help.'),
+  });
+  return { subject: t('{event} refund processed', { event: eventName }), ...message };
+}
+
 export function registrationReviewNotificationEmail({
   eventName,
   contactName,
@@ -216,6 +233,8 @@ export function createMailer(config, { transport, now = () => Date.now(), logger
       const qrPng = passToken ? await QRCode.toBuffer(passToken, { errorCorrectionLevel: 'M', margin: 2, scale: 8 }) : undefined;
       return send(to, registrationConfirmedEmail({ eventName, name, link, qrPng, t }), 'Registration-confirmed');
     },
+    sendRefundEmail: ({ to, eventName, name, amountCents, link, t }) =>
+      send(to, registrationRefundEmail({ eventName, name, amountCents, link, t }), 'Registration-refund'),
     sendRegistrationReviewNotificationEmail: ({ eventName, contactName, contactEmail, totalCents, reviewUrl, suggestions, payerName, paymentReference }) =>
       send(
         config.REGISTRATION_NOTIFICATION_EMAIL ?? config.SMTP_USER,

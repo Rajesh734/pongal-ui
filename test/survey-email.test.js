@@ -4,6 +4,7 @@ import {
   editLinkEmail,
   registrationAccessEmail,
   registrationConfirmedEmail,
+  registrationRefundEmail,
   registrationReviewNotificationEmail,
   verificationEmail,
 } from '../src/modules/survey/mailer.js';
@@ -200,6 +201,7 @@ describe('registration access email', () => {
       verificationEmail({ link: 'https://example.org/verify' }),
       registrationAccessEmail({ eventName: 'Pongal 2027', name: 'Priya', link: 'https://example.org/access' }),
       registrationConfirmedEmail({ eventName: 'Pongal 2027', name: 'Priya', link: 'https://example.org/registration' }),
+      registrationRefundEmail({ eventName: 'Pongal 2027', name: 'Priya', amountCents: 3500, link: 'https://example.org/registration' }),
       registrationReviewNotificationEmail({
         eventName: 'Pongal 2027',
         contactName: 'Priya',
@@ -213,6 +215,30 @@ describe('registration access email', () => {
       expect(message.text.trim().length).toBeGreaterThan(0);
       expect(message.html.trim().length).toBeGreaterThan(0);
     }
+  });
+
+  it('sends the completed refund email with its amount and registration link', async () => {
+    const transport = stubTransport();
+    const mailer = createMailer(SMTP, { transport, logger: captureLogger() });
+    const link = 'https://portal.example.org/account/registrations';
+    const message = registrationRefundEmail({
+      eventName: 'Pongal 2027',
+      name: 'Priya',
+      amountCents: 3500,
+      link,
+    });
+    expect(message.subject).toBe('Pongal 2027 refund processed');
+    expect(message.text).toContain('Your $35.00 refund for Pongal 2027 has been processed.');
+
+    await expect(mailer.sendRefundEmail({
+      to: 'priya@example.com',
+      eventName: 'Pongal 2027',
+      name: 'Priya',
+      amountCents: 3500,
+      link,
+    })).resolves.toBe(true);
+    expect(transport.sent[0].to).toBe('priya@example.com');
+    expect(transport.sent[0].text).toContain('Your $35.00 refund for Pongal 2027 has been processed.');
   });
 
   it('sends organizer alerts for new registrations and reported payments', async () => {

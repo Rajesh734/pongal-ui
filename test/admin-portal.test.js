@@ -3,9 +3,9 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../src/server.js';
 import { loadEventConfigs } from '../src/core/event-config.js';
 import { seedEvents } from '../src/db/seed-events.js';
-import { changeHistory, checkInPermissions, events, feedbackSubmissions, registrationPasses, registrationPayments, registrationPerformances, registrations } from '../src/db/schema/index.js';
+import { changeHistory, checkInPermissions, events, feedbackSubmissions, registrationAttendees, registrationPasses, registrationPayments, registrationPerformances, registrationRefunds, registrations } from '../src/db/schema/index.js';
 import { eq } from 'drizzle-orm';
-import { createRegistration, declarePaymentSent } from '../src/modules/registration/service.js';
+import { confirmRegistrationPayment, createRegistration, declarePaymentSent, enableRegistrationEdit, updateRegistration } from '../src/modules/registration/service.js';
 import { revealProtectedPass } from '../src/modules/registration/pass-tokens.js';
 import { createOrLinkGoogleHousehold } from '../src/modules/auth/service.js';
 import { buildRegistrationSchema, validateRegistration } from '../src/shared/registration-schema.js';
@@ -19,6 +19,9 @@ const QR_KEY = Buffer.alloc(32, 23).toString('base64');
 let app;
 let database;
 let adminToken;
+let confirmationEmails;
+let refundEmails;
+let refundEmailResult;
 
 afterEach(async () => {
   await app?.close();
@@ -26,9 +29,12 @@ afterEach(async () => {
   app = undefined;
   database = undefined;
   adminToken = undefined;
+  confirmationEmails = undefined;
+  refundEmails = undefined;
+  refundEmailResult = undefined;
 });
 
-async function setup() {
+async function setup({ refundEmailSent = true } = {}) {
   database = await migratedMemoryDb();
   await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
   const [event] = await database.db.select().from(events).where(eq(events.slug, 'pongal-2027'));
@@ -66,12 +72,28 @@ async function setup() {
     .setExpirationTime('1h')
     .sign(privateKey);
 
+  confirmationEmails = [];
+  refundEmails = [];
+  refundEmailResult = refundEmailSent;
   app = await buildApp(testConfig({
     APP_BASE_URL,
     QR_PASS_ENCRYPTION_KEY: QR_KEY,
     CF_ACCESS_TEAM_DOMAIN: TEAM_DOMAIN,
     CF_ACCESS_AUD: AUDIENCE,
-  }), { database, jwks });
+  }), {
+    database,
+    jwks,
+    mailer: {
+      sendRegistrationConfirmedEmail: async (message) => {
+        confirmationEmails.push(message);
+        return true;
+      },
+      sendRefundEmail: async (message) => {
+        refundEmails.push(message);
+        return refundEmailResult;
+      },
+    },
+  });
   return { event, created };
 }
 
@@ -92,7 +114,7 @@ describe('organizer portal reports', () => {
     await setup();
     const home = await app.inject({ url: '/admin', headers: adminHeaders() });
     expect(home.statusCode).toBe(200);
-    for (const route of ['/admin/registrations', '/admin/registration-deadline', '/admin/cultural-program', '/admin/payments', '/admin/volunteers', '/admin/feedback', '/admin/check-in-access']) {
+    for (const route of ['/admin/registrations', '/admin/registration-deadline', '/admin/cultural-program', '/admin/payments', '/admin/refunds', '/admin/volunteers', '/admin/feedback', '/admin/check-in-access']) {
       expect(home.body).toContain(route);
     }
     expect(home.body).toContain('aria-label="Organizer navigation"');
@@ -113,6 +135,190 @@ describe('organizer portal reports', () => {
     expect(pending.body).not.toContain('<th>Email</th>');
     const confirmed = await app.inject({ url: '/admin/registrations?event=pongal-2027&status=confirmed', headers: adminHeaders() });
     expect(confirmed.body).toContain('No registrations match these filters.');
+  });
+
+  it('enables one registration edit with CSRF, active-registration checks, and organizer history', async () => {
+    const { event, created } = await setup();
+    const url = `/admin/registrations/${created.registration.id}/enable-edit?event=${event.slug}&status=all`;
+    const page = await app.inject({ url: `/admin/registrations?event=${event.slug}`, headers: adminHeaders() });
+    expect(page.body).toContain('Enable edit mode');
+
+    const csrfDenied = await app.inject({ method: 'POST', url, headers: adminHeaders(), payload: {} });
+    expect(csrfDenied.statusCode).toBe(403);
+
+    const enabled = await app.inject({ method: 'POST', url, ...adminForm(page) });
+    expect(enabled.statusCode).toBe(303);
+    const enabledPage = await app.inject({ url: enabled.headers.location, headers: adminHeaders() });
+    expect(enabledPage.body).toContain('Registration editing enabled.');
+    expect(enabledPage.body).toContain('Editing enabled');
+    expect(enabledPage.body).not.toContain('Enable edit mode');
+
+    const [updated] = await database.db.select().from(registrations).where(eq(registrations.id, created.registration.id));
+    expect(updated).toMatchObject({
+      editEnabled: true,
+      editEnabledBy: 'organizer@example.com',
+    });
+    expect(updated.editEnabledAt).toBeTruthy();
+    const history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, created.registration.id));
+    expect(history.at(-1)).toMatchObject({
+      entityType: 'registration',
+      action: 'update',
+      actor: 'organizer@example.com',
+      snapshot: { editPermission: { enabled: true, enabledBy: 'organizer@example.com' } },
+    });
+
+    await database.db.update(registrations).set({ status: 'cancelled', editEnabled: false }).where(eq(registrations.id, created.registration.id));
+    const cancelled = await app.inject({ method: 'POST', url, ...adminForm(page) });
+    expect(cancelled.statusCode).toBe(404);
+    const [cancelledRegistration] = await database.db.select().from(registrations).where(eq(registrations.id, created.registration.id));
+    expect(cancelledRegistration.editEnabled).toBe(false);
+
+    await database.db.update(registrations)
+      .set({ status: 'confirmed', deletedAt: new Date() })
+      .where(eq(registrations.id, created.registration.id));
+    const deleted = await app.inject({ method: 'POST', url, ...adminForm(page) });
+    expect(deleted.statusCode).toBe(404);
+    const [deletedRegistration] = await database.db.select().from(registrations).where(eq(registrations.id, created.registration.id));
+    expect(deletedRegistration.editEnabled).toBe(false);
+  });
+
+  it('confirms a supplemental payment, emails the household, and keeps its existing pass', async () => {
+    const { event, created } = await setup();
+    const qrEncryptionKey = QR_KEY;
+    const firstPayment = await confirmRegistrationPayment(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+      qrEncryptionKey,
+    });
+    await enableRegistrationEdit(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+    });
+    const originalAttendees = await database.db.select().from(registrationAttendees)
+      .where(eq(registrationAttendees.registrationId, created.registration.id));
+    const schema = buildRegistrationSchema(event.configSnapshot.registration);
+    const update = validateRegistration(schema, {
+      contactName: created.registration.contactName,
+      contactEmail: created.registration.contactEmail,
+      mobileCountryCode: '+1',
+      mobileNumber: '6031234567',
+      attendees: [
+        ...originalAttendees.map((attendee) => ({
+          attendeeId: attendee.id,
+          name: attendee.name,
+          ageBand: attendee.ageBand,
+          willingToVolunteer: false,
+          volunteerRoles: [],
+        })),
+        { name: 'New attendee', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] },
+      ],
+      performances: [],
+    });
+    expect(update.ok).toBe(true);
+    await updateRegistration(database.db, {
+      event,
+      registrationId: created.registration.id,
+      data: update.data,
+    });
+    await declarePaymentSent(database.db, {
+      registrationId: created.registration.id,
+      payerName: 'Priya Raman',
+      zelleReference: 'ZELLE-SECOND',
+    });
+
+    const queue = await app.inject({ url: `/admin/payments?event=${event.slug}`, headers: adminHeaders() });
+    expect(queue.body).toContain('Priya Raman');
+    expect(queue.body).toContain('ZELLE-SECOND');
+    expect(queue.body).toContain('$35.00');
+    const confirmed = await app.inject({
+      method: 'POST',
+      url: `/admin/payments/${created.registration.id}/confirm?event=${event.slug}`,
+      ...adminForm(queue),
+    });
+    expect(confirmed.statusCode).toBe(303);
+    expect(confirmationEmails).toHaveLength(1);
+    expect(confirmationEmails[0].passToken).toBe(firstPayment.token);
+    const [pass] = await database.db.select().from(registrationPasses)
+      .where(eq(registrationPasses.registrationId, created.registration.id));
+    expect(revealProtectedPass(pass, qrEncryptionKey)).toBe(firstPayment.token);
+    const payments = await database.db.select().from(registrationPayments)
+      .where(eq(registrationPayments.registrationId, created.registration.id));
+    expect(payments.filter((payment) => payment.status === 'confirmed')).toHaveLength(2);
+
+    const statusPage = await app.inject(`/register/access/${created.accessToken}`);
+    expect(statusPage.body).toContain('Confirmed payments: $70.00');
+    expect(statusPage.body).not.toContain('Remaining balance:');
+    expect(statusPage.body).toContain('class="entry-pass"');
+  });
+
+  it('records a refund once and retries a failed refund email without duplicating it', async () => {
+    const { event, created } = await setup({ refundEmailSent: false });
+    await confirmRegistrationPayment(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+      qrEncryptionKey: QR_KEY,
+    });
+    await database.db.update(registrations)
+      .set({ totalCents: 1000 })
+      .where(eq(registrations.id, created.registration.id));
+
+    const queue = await app.inject({ url: `/admin/refunds?event=${event.slug}`, headers: adminHeaders() });
+    expect(queue.statusCode).toBe(200);
+    expect(queue.body).toContain('$25.00');
+    const completed = await app.inject({
+      method: 'POST',
+      url: `/admin/refunds/${created.registration.id}/complete?event=${event.slug}`,
+      ...adminForm(queue),
+    });
+    expect(completed.statusCode).toBe(303);
+    expect(completed.headers.location).toBe(`/admin/refunds?event=${event.slug}&refund=email-failed`);
+    expect(refundEmails).toHaveLength(1);
+    expect(refundEmails[0]).toMatchObject({
+      to: 'priya@example.com',
+      amountCents: 2500,
+      eventName: event.name,
+    });
+    let [refund] = await database.db.select().from(registrationRefunds)
+      .where(eq(registrationRefunds.registrationId, created.registration.id));
+    expect(refund).toMatchObject({
+      amountCents: 2500,
+      completedBy: 'organizer@example.com',
+      notificationStatus: 'failed',
+      notificationSentAt: null,
+    });
+
+    const retryPage = await app.inject({ url: completed.headers.location, headers: adminHeaders() });
+    expect(retryPage.body).toContain('Refund recorded, but the email could not be sent. Try sending it again.');
+    expect(retryPage.body).toContain('Retry refund email');
+    refundEmailResult = true;
+    const retried = await app.inject({
+      method: 'POST',
+      url: `/admin/refunds/${refund.id}/retry-email?event=${event.slug}`,
+      ...adminForm(retryPage),
+    });
+    expect(retried.statusCode).toBe(303);
+    expect(retried.headers.location).toBe(`/admin/refunds?event=${event.slug}&email=sent`);
+    expect(refundEmails).toHaveLength(2);
+    [refund] = await database.db.select().from(registrationRefunds)
+      .where(eq(registrationRefunds.registrationId, created.registration.id));
+    expect(refund).toMatchObject({
+      id: refund.id,
+      amountCents: 2500,
+      notificationStatus: 'sent',
+    });
+    expect(refund.notificationSentAt).toBeTruthy();
+    expect(await database.db.select().from(registrationRefunds)).toHaveLength(1);
+
+    const duplicate = await app.inject({
+      method: 'POST',
+      url: `/admin/refunds/${created.registration.id}/complete?event=${event.slug}`,
+      ...adminForm(retryPage),
+    });
+    expect(duplicate.statusCode).toBe(409);
+    expect(await database.db.select().from(registrationRefunds)).toHaveLength(1);
   });
 
   it('restricts feedback submissions to organizers and displays submitted venue and ticket preferences', async () => {

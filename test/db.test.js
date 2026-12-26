@@ -77,10 +77,104 @@ describe('migrations', () => {
         'registration_passes',
         'registration_payments',
         'registration_performances',
+        'registration_refunds',
         'registration_volunteer_roles',
         'registrations',
       ]),
     );
+  });
+
+  it('Registration-management migration preserves existing rows and makes WhatsApp consent optional', async () => {
+    const migrationDirectory = tempDir('pongal-pre-registration-management-');
+    cpSync(MIGRATIONS_FOLDER, migrationDirectory, { recursive: true });
+    const journalPath = path.join(migrationDirectory, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+    journal.entries.pop();
+    writeFileSync(journalPath, JSON.stringify(journal));
+
+    const database = await createDatabase(testConfig(), silentLogger);
+    open.push(database);
+    await database.migrate(migrationDirectory);
+    const household = await database.db.execute(sql`
+      insert into households (email, name, whatsapp_e164, whatsapp_consent_at)
+      values ('legacy@example.com', 'Legacy Household', '+16035550123', now())
+      returning id
+    `);
+    const event = await database.db.execute(sql`
+      insert into events (slug, name, timezone, survey_opens_at, survey_closes_at, config_snapshot, config_hash)
+      values ('pongal-2027', 'Pongal 2027', 'America/New_York', now(), now() + interval '1 day', '{}', 'test')
+      returning id
+    `);
+    const registration = await database.db.execute(sql`
+      insert into registrations
+        (event_id, household_id, contact_name, contact_email, contact_mobile_e164, contact_whatsapp_e164, whatsapp_consent_at, total_cents)
+      values (${event.rows[0].id}, ${household.rows[0].id}, 'Legacy Household', 'legacy@example.com', '+16035550123', '+16035550123', now(), 3500)
+      returning id
+    `);
+    await database.db.execute(sql`
+      insert into registration_attendees (registration_id, name, age_band, fee_cents)
+      values (${registration.rows[0].id}, 'Legacy Attendee', '11_plus', 3500)
+    `);
+    await database.db.execute(sql`
+      insert into registration_payments
+        (registration_id, amount_cents, status, payer_name, zelle_reference, confirmed_by, confirmed_at)
+      values (${registration.rows[0].id}, 3500, 'confirmed', 'Legacy Household', 'initial-payment', 'organizer@example.com', now())
+    `);
+
+    await database.migrate();
+
+    const migratedRegistration = await database.db.execute(sql`
+      select edit_enabled, edit_enabled_by, edit_enabled_at, contact_whatsapp_e164,
+        whatsapp_consent_at is not null as has_whatsapp_consent
+      from registrations where id = ${registration.rows[0].id}
+    `);
+    expect(migratedRegistration.rows[0]).toEqual({
+      edit_enabled: false,
+      edit_enabled_by: null,
+      edit_enabled_at: null,
+      contact_whatsapp_e164: '+16035550123',
+      has_whatsapp_consent: true,
+    });
+    const migratedAttendee = await database.db.execute(sql`
+      select deleted_at from registration_attendees where registration_id = ${registration.rows[0].id}
+    `);
+    expect(migratedAttendee.rows[0].deleted_at).toBeNull();
+    const legacyPayment = await database.db.execute(sql`
+      select amount_cents, status, payer_name, zelle_reference, confirmed_by
+      from registration_payments where registration_id = ${registration.rows[0].id}
+    `);
+    expect(legacyPayment.rows).toEqual([{
+      amount_cents: 3500,
+      status: 'confirmed',
+      payer_name: 'Legacy Household',
+      zelle_reference: 'initial-payment',
+      confirmed_by: 'organizer@example.com',
+    }]);
+
+    await database.db.execute(sql`
+      insert into registration_payments
+        (registration_id, amount_cents, status, confirmed_by, confirmed_at)
+      values (${registration.rows[0].id}, 1000, 'confirmed', 'organizer@example.com', now())
+    `);
+    await database.db.execute(sql`
+      insert into registration_payments (registration_id, amount_cents, status)
+      values (${registration.rows[0].id}, 500, 'pending')
+    `);
+    await expect(database.db.execute(sql`
+      insert into registration_payments (registration_id, amount_cents, status)
+      values (${registration.rows[0].id}, 500, 'pending')
+    `)).rejects.toThrow();
+    const paymentCount = await database.db.execute(sql`
+      select count(*)::int as count from registration_payments where registration_id = ${registration.rows[0].id}
+    `);
+    expect(paymentCount.rows[0].count).toBe(3);
+
+    await expect(database.db.execute(sql`
+      update households set whatsapp_consent_at = null where id = ${household.rows[0].id}
+    `)).resolves.toBeDefined();
+    await expect(database.db.execute(sql`
+      update registrations set whatsapp_consent_at = null where id = ${registration.rows[0].id}
+    `)).resolves.toBeDefined();
   });
 
   it('Cultural migration preserves existing performance entries and allows optional fields', async () => {

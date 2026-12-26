@@ -8,11 +8,13 @@ import {
   registrationAttendees,
   registrationPayments,
   registrationPerformances,
+  registrationRefunds,
   registrationVolunteerRoles,
   registrations,
 } from '../../db/schema/index.js';
 import { ageGroupLabel } from '../../shared/registration-pricing.js';
 import { formatPhone, toCsv } from '../../core/csv.js';
+import { calculateRegistrationBalance } from '../registration/service.js';
 
 export class CheckInPermissionError extends Error {
   constructor(message) {
@@ -34,10 +36,14 @@ export async function listPortalRegistrations(db, { eventId, status = 'all' }) {
   const rows = await db.select().from(registrations).where(and(...filters)).orderBy(desc(registrations.createdAt));
 
   return Promise.all(rows.map(async (registration) => {
-    const [[household], [payment], attendees, performances] = await Promise.all([
+    const [[household], payments, refunds, attendees, performances] = await Promise.all([
       db.select().from(households).where(eq(households.id, registration.householdId)),
-      db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)),
-      db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id)).orderBy(asc(registrationAttendees.createdAt)),
+      db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)).orderBy(asc(registrationPayments.createdAt)),
+      db.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registration.id)),
+      db.select().from(registrationAttendees).where(and(
+        eq(registrationAttendees.registrationId, registration.id),
+        isNull(registrationAttendees.deletedAt),
+      )).orderBy(asc(registrationAttendees.createdAt)),
       db.select().from(registrationPerformances).where(eq(registrationPerformances.registrationId, registration.id)),
     ]);
     const roles = attendees.length
@@ -49,10 +55,14 @@ export async function listPortalRegistrations(db, { eventId, status = 'all' }) {
       current.push(role.roleCode);
       rolesByAttendee.set(role.attendeeId, current);
     }
+    const payment = payments.find((row) => row.status === 'pending') ?? payments.at(-1) ?? null;
     return {
       registration,
       household,
       payment,
+      payments,
+      refunds,
+      balance: calculateRegistrationBalance(registration.totalCents, payments, refunds),
       performances,
       attendees: attendees.map((attendee) => ({ ...attendee, volunteerRoles: rolesByAttendee.get(attendee.id) ?? [] })),
     };
@@ -122,7 +132,7 @@ export function registrationCsv(event, rows) {
       attendee?.volunteerRoles.join('; ') ?? '',
       first(row.registration.status),
       first(row.payment?.status),
-      first((row.registration.totalCents / 100).toFixed(2)),
+      first((row.balance.amountDueCents / 100).toFixed(2)),
       first(row.payment?.payerName),
       first(row.payment?.zelleReference),
       first(row.registration.suggestions),

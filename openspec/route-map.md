@@ -19,6 +19,7 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | GET | `/auth/verify/:token` | Verify email | household-authentication |
 | GET, POST | `/account/profile`, `/api/auth/profile` | View and update household profile | household-authentication |
 | GET | `/account/registrations` | List own registrations | event-registration |
+| GET, POST | `/account/registrations/:registrationId/edit` | Edit an owned registration when an organizer-enabled edit is available | event-registration, household-authentication, csrf |
 
 ## Registration
 | Method | Path | Purpose | Capability |
@@ -26,7 +27,7 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | GET, POST | `/register` | Registration form and submit | event-registration |
 | GET | `/register/access/:token` | Registration status, payment instructions, QR pass | event-registration |
 | POST | `/register/access/:token/payment` | Mark the Zelle payment as sent | event-registration |
-| GET, POST | `/register/edit/:token` | Read-only compatibility route for existing registration links; changes must be requested from organizers | event-registration |
+| GET, POST | `/register/edit/:token` | Edit registration details through a valid guest access link when an organizer-enabled edit is available | event-registration, csrf |
 
 ## Check-in (signed-in volunteer with permission)
 | Method | Path | Purpose | Capability |
@@ -43,6 +44,7 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | POST | `/admin/cultural-program/deadline` | Set or clear an event's cultural-edit deadline and enable or disable household cultural edits | organizer-operations, admin-access, csrf |
 | POST | `/admin/cultural-program/:performanceId` | Update a registered cultural entry | organizer-operations, admin-access, csrf |
 | GET | `/admin/registrations`, `/admin/registrations.csv` | Registration list and attendee-level CSV export (`?event=&status=`) | organizer-operations |
+| POST | `/admin/registrations/:registrationId/enable-edit` | Enable or re-enable one successful household edit (`?event=&status=`) | organizer-operations, admin-access, csrf |
 | GET | `/admin/payments` | Pending payments | organizer-operations |
 | POST | `/admin/payments/:registrationId/confirm` | Confirm payment and issue pass | organizer-operations |
 | GET | `/admin/volunteers` | Volunteer roster | organizer-operations |

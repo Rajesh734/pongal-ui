@@ -60,9 +60,11 @@ function normalizedPhone(direct, countryCode, nationalNumber, otherCountryCode) 
 export function normalizeRegistrationInput(raw = {}) {
   const attendeeNames = values(raw.attendeeName);
   const attendeeAges = values(raw.attendeeAgeBand);
+  const attendeeIds = values(raw.attendeeId);
   const attendees = Array.isArray(raw.attendees)
     ? raw.attendees
     : attendeeNames.map((name, index) => ({
+        attendeeId: attendeeIds[index] || null,
         name,
         ageBand: attendeeAges[index],
         willingToVolunteer: checked(raw[`attendeeWilling_${index}`]),
@@ -153,6 +155,7 @@ export function buildCulturalPerformanceSchema(registrationConfig) {
 export function buildRegistrationSchema(registrationConfig) {
   const roleCodes = registrationConfig.volunteer_roles.map((role) => role.code);
   const attendeeSchema = z.object({
+    attendeeId: z.union([z.string().uuid(), z.literal('')]).nullable().optional().transform((value) => value || null),
     name: z.string().trim().min(1, 'Enter a name for each attendee.').max(150, 'Attendee names can be up to 150 characters.'),
     ageBand: z.enum(AGE_BANDS, { error: 'Choose an age group for each attendee.' }),
     willingToVolunteer: z.boolean().default(false),

@@ -39,7 +39,7 @@ export const households = pgTable(
     check('households_mobile_e164_check', sql`${t.mobileE164} is null or ${t.mobileE164} ~ '^\\+[1-9][0-9]{7,14}$'`),
     check(
       'households_whatsapp_consent_check',
-      sql`(${t.whatsappE164} is null and ${t.whatsappConsentAt} is null) or (${t.whatsappE164} ~ '^\\+[1-9][0-9]{7,14}$' and ${t.whatsappConsentAt} is not null)`,
+      sql`(${t.whatsappE164} is null and ${t.whatsappConsentAt} is null) or (${t.whatsappE164} ~ '^\\+[1-9][0-9]{7,14}$')`,
     ),
   ],
 );
@@ -202,6 +202,9 @@ export const registrations = pgTable(
     contactWhatsappE164: text('contact_whatsapp_e164'),
     suggestions: text('suggestions'),
     whatsappConsentAt: tstz('whatsapp_consent_at'),
+    editEnabled: boolean('edit_enabled').notNull().default(false),
+    editEnabledBy: text('edit_enabled_by'),
+    editEnabledAt: tstz('edit_enabled_at'),
     status: text('status').notNull().default('payment_pending'),
     totalCents: integer('total_cents').notNull(),
     createdAt: tstz('created_at').notNull().defaultNow(),
@@ -215,7 +218,7 @@ export const registrations = pgTable(
     check('registrations_suggestions_check', sql`${t.suggestions} is null or char_length(${t.suggestions}) <= 2000`),
     check(
       'registrations_whatsapp_consent_check',
-      sql`(${t.contactWhatsappE164} is null and ${t.whatsappConsentAt} is null) or (${t.contactWhatsappE164} ~ '^\\+[1-9][0-9]{7,14}$' and ${t.whatsappConsentAt} is not null)`,
+      sql`(${t.contactWhatsappE164} is null and ${t.whatsappConsentAt} is null) or (${t.contactWhatsappE164} ~ '^\\+[1-9][0-9]{7,14}$')`,
     ),
     uniqueIndex('ux_registrations_active').on(t.eventId, t.householdId).where(sql`${t.deletedAt} is null`),
     index('registrations_event_status_idx').on(t.eventId, t.status),
@@ -272,6 +275,7 @@ export const registrationAttendees = pgTable(
     feeCents: integer('fee_cents').notNull(),
     willingToVolunteer: boolean('willing_to_volunteer').notNull().default(false),
     createdAt: tstz('created_at').notNull().defaultNow(),
+    deletedAt: tstz('deleted_at'),
   },
   (t) => [
     check('registration_attendees_name_check', sql`char_length(trim(${t.name})) between 1 and 150`),
@@ -337,7 +341,6 @@ export const registrationPayments = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     registrationId: uuid('registration_id')
       .notNull()
-      .unique()
       .references(() => registrations.id),
     amountCents: integer('amount_cents').notNull(),
     status: text('status').notNull().default('pending'),
@@ -356,6 +359,33 @@ export const registrationPayments = pgTable(
       'registration_payments_confirmation_check',
       sql`(${t.status} = 'pending' and ${t.confirmedBy} is null and ${t.confirmedAt} is null) or (${t.status} = 'confirmed' and ${t.confirmedBy} is not null and ${t.confirmedAt} is not null)`,
     ),
+    index('registration_payments_registration_idx').on(t.registrationId),
+    uniqueIndex('registration_payments_one_pending_idx').on(t.registrationId).where(sql`${t.status} = 'pending'`),
+  ],
+);
+
+export const registrationRefunds = pgTable(
+  'registration_refunds',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    registrationId: uuid('registration_id')
+      .notNull()
+      .references(() => registrations.id),
+    amountCents: integer('amount_cents').notNull(),
+    completedBy: text('completed_by').notNull(),
+    completedAt: tstz('completed_at').notNull(),
+    notificationStatus: text('notification_status').notNull().default('pending'),
+    notificationSentAt: tstz('notification_sent_at'),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('registration_refunds_amount_check', sql`${t.amountCents} > 0`),
+    check('registration_refunds_notification_status_check', sql`${t.notificationStatus} in ('pending','sent','failed')`),
+    check(
+      'registration_refunds_notification_sent_at_check',
+      sql`(${t.notificationStatus} = 'sent' and ${t.notificationSentAt} is not null) or (${t.notificationStatus} in ('pending','failed') and ${t.notificationSentAt} is null)`,
+    ),
+    index('registration_refunds_registration_idx').on(t.registrationId),
   ],
 );
 

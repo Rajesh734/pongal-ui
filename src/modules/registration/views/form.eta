@@ -11,7 +11,11 @@
 <% if (it.message) { %>
       <p class="notice" role="alert"><%= it.message %></p>
 <% } %>
+      <% if (it.editMode) { %>
+      <p><%= t('Update your household registration details. The total will be recalculated from event prices.') %></p>
+      <% } else { %>
       <p><%= t('Register your household for {event}. Payment is completed separately by Zelle.', { event: it.event.name }) %></p>
+      <% } %>
       <p class="form-required-note"><%= t('Required fields are marked with an asterisk (*).') %></p>
 <% if (it.registrationClosed) { %>
       <div class="registration-deadline registration-deadline--closed" role="status">
@@ -20,11 +24,15 @@
         <span><%= t('Online registration is closed.') %></span>
       </div>
 <% } else { %>
+<% if (it.editMode) { %>
+      <div class="registration-deadline" role="status"><%= t('Your organizer-enabled registration edit is available for one successful save.') %></div>
+<% } else { %>
       <div class="registration-deadline" role="status">
         <span class="registration-deadline__label"><%= t('Registration closes on') %></span>
         <strong class="registration-deadline__date"><%= it.registrationDeadlineLabel %></strong>
         <span><%= t('Registration remains open through this date and closes at midnight afterward.') %></span>
       </div>
+<% } %>
 <% if (it.showAccountRecommendation) { %>
       <aside class="registration-recommendation">
         <h2><%= t('Recommended: Sign up or sign in first to track your registration status and view event updates.') %></h2>
@@ -99,6 +107,7 @@
 <% (it.values.attendees ?? [{ name: '', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }]).forEach((attendee, index) => { %>
           <fieldset class="field attendee-row form-card">
             <legend><%= index === 0 ? t('Primary contact and attendee 1') : t('Attendee {n}', { n: index + 1 }) %></legend>
+            <input type="hidden" name="attendeeId" value="<%= attendee.attendeeId ?? '' %>">
             <button class="link-button remove-attendee" type="button" data-remove-attendee <%= index === 0 ? 'disabled hidden' : '' %>><%= t('Remove') %></button>
             <div class="form-grid">
               <div class="form-control">
@@ -138,6 +147,7 @@
         <template id="attendee-template">
           <fieldset class="field attendee-row form-card">
             <legend><%= t('Attendee {n}', { n: '__INDEX_DISPLAY__' }) %></legend>
+            <input type="hidden" name="attendeeId" value="">
             <button class="link-button remove-attendee" type="button" data-remove-attendee><%= t('Remove') %></button>
             <div class="form-grid">
               <div class="form-control">
@@ -270,7 +280,7 @@
           <p><span>0-4: <output data-count="under_5"><%= it.ageBandSummary.under_5.count %></output> x <%= price(it.prices.under_5) %></span> <output data-subtotal="under_5">$<%= (it.ageBandSummary.under_5.subtotalCents / 100).toFixed(2) %></output></p>
           <p class="family-summary__total"><strong><%= t('Total due') %></strong> <strong><output id="family-total">$<%= (it.initialTotalCents / 100).toFixed(2) %></output></strong></p>
         </div>
-        <button class="button primary" type="submit"><%= t('Continue to payment instructions') %></button>
+        <button class="button primary" type="submit"><%= it.editMode ? t('Save registration changes') : t('Continue to payment instructions') %></button>
         </section>
       </form>
 <% } %>

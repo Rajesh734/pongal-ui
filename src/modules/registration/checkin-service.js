@@ -6,9 +6,12 @@ import {
   households,
   registrationAttendees,
   registrationCheckIns,
+  registrationPayments,
   registrationPasses,
+  registrationRefunds,
   registrations,
 } from '../../db/schema/index.js';
+import { calculateRegistrationBalance } from './service.js';
 
 export class CheckInAccessError extends Error {
   constructor(message = "You don't have permission to check in attendees.") {
@@ -40,6 +43,14 @@ export async function hasCheckInPermission(db, eventId, householdId) {
   return Boolean(permission);
 }
 
+async function registrationBalance(db, registration) {
+  const [payments, refunds] = await Promise.all([
+    db.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)),
+    db.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registration.id)),
+  ]);
+  return calculateRegistrationBalance(registration.totalCents, payments, refunds);
+}
+
 async function passState(db, eventId, token) {
   const hash = tokenHash(token);
   if (!hash) return { status: 'invalid' };
@@ -55,11 +66,16 @@ async function passState(db, eventId, token) {
   if (!registration) return { status: 'invalid' };
   if (registration.eventId !== eventId) return { status: 'wrong_event' };
   if (registration.status !== 'confirmed') return { status: 'payment_pending' };
+  const balance = await registrationBalance(db, registration);
+  if (balance.amountDueCents > 0) return { status: 'payment_pending' };
 
   const [checkIn] = await db.select().from(registrationCheckIns).where(eq(registrationCheckIns.registrationId, registration.id));
   const [[household], attendees] = await Promise.all([
     db.select().from(households).where(eq(households.id, registration.householdId)),
-    db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id)),
+    db.select().from(registrationAttendees).where(and(
+      eq(registrationAttendees.registrationId, registration.id),
+      isNull(registrationAttendees.deletedAt),
+    )),
   ]);
   return { status: checkIn ? 'already_checked_in' : 'ready', registration, household, attendees, checkIn };
 }
@@ -99,18 +115,26 @@ export async function searchCheckInCandidates(db, { eventId, operatorHouseholdId
     order by h.name asc
     limit 25
   `);
-  return Promise.all(result.rows.map(async (row) => ({
-    registrationId: row.registration_id,
-    household: {
-      id: row.household_id,
-      name: row.household_name,
-      email: row.household_email,
-      mobileE164: row.household_mobile,
-    },
-    attendees: await db.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, row.registration_id)),
-    alreadyCheckedIn: Boolean(row.checked_in_at),
-    checkedInAt: row.checked_in_at,
-  })));
+  const candidates = await Promise.all(result.rows.map(async (row) => {
+    const [registration] = await db.select().from(registrations).where(eq(registrations.id, row.registration_id));
+    if (!registration || (await registrationBalance(db, registration)).amountDueCents > 0) return null;
+    return {
+      registrationId: row.registration_id,
+      household: {
+        id: row.household_id,
+        name: row.household_name,
+        email: row.household_email,
+        mobileE164: row.household_mobile,
+      },
+      attendees: await db.select().from(registrationAttendees).where(and(
+        eq(registrationAttendees.registrationId, row.registration_id),
+        isNull(registrationAttendees.deletedAt),
+      )),
+      alreadyCheckedIn: Boolean(row.checked_in_at),
+      checkedInAt: row.checked_in_at,
+    };
+  }));
+  return candidates.filter(Boolean);
 }
 
 export function recordCheckInByRegistration(db, { eventId, operatorHouseholdId, registrationId, adminActor, now = new Date() }) {
@@ -123,6 +147,7 @@ export function recordCheckInByRegistration(db, { eventId, operatorHouseholdId, 
       isNull(registrations.deletedAt),
     ));
     if (!registration) return { status: 'invalid' };
+    if ((await registrationBalance(tx, registration)).amountDueCents > 0) return { status: 'payment_pending' };
     const [existing] = await tx.select().from(registrationCheckIns).where(eq(registrationCheckIns.registrationId, registration.id));
     if (existing) return { status: 'already_checked_in', registration, checkIn: existing };
     const [checkIn] = await tx.insert(registrationCheckIns).values({
@@ -132,7 +157,10 @@ export function recordCheckInByRegistration(db, { eventId, operatorHouseholdId, 
       checkedInAt: now,
     }).returning();
     const [household] = await tx.select().from(households).where(eq(households.id, registration.householdId));
-    const attendees = await tx.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id));
+    const attendees = await tx.select().from(registrationAttendees).where(and(
+      eq(registrationAttendees.registrationId, registration.id),
+      isNull(registrationAttendees.deletedAt),
+    ));
     await writeHistory(tx, 'registration_check_in', checkIn.id, 'create', {
       registrationId: registration.id,
       eventId,
@@ -168,6 +196,7 @@ export function recordCheckIn(db, { eventId, operatorHouseholdId, token, adminAc
     if (!registration) return { status: 'invalid' };
     if (registration.eventId !== eventId) return { status: 'wrong_event' };
     if (registration.status !== 'confirmed') return { status: 'payment_pending' };
+    if ((await registrationBalance(tx, registration)).amountDueCents > 0) return { status: 'payment_pending' };
 
     const [existing] = await tx.select().from(registrationCheckIns).where(eq(registrationCheckIns.registrationId, registration.id));
     if (existing) return { status: 'already_checked_in', registration, checkIn: existing };
@@ -177,7 +206,10 @@ export function recordCheckIn(db, { eventId, operatorHouseholdId, token, adminAc
       .values({ registrationId: registration.id, eventId, operatorHouseholdId, checkedInAt: now })
       .returning();
     const [household] = await tx.select().from(households).where(eq(households.id, registration.householdId));
-    const attendees = await tx.select().from(registrationAttendees).where(eq(registrationAttendees.registrationId, registration.id));
+    const attendees = await tx.select().from(registrationAttendees).where(and(
+      eq(registrationAttendees.registrationId, registration.id),
+      isNull(registrationAttendees.deletedAt),
+    ));
     await writeHistory(tx, 'registration_check_in', checkIn.id, 'create', {
       registrationId: registration.id,
       eventId,

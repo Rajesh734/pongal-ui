@@ -18,6 +18,9 @@
         </select>
         <button class="button" type="submit"><%= it.t('Filter') %></button>
       </form>
+<% if (it.message) { %>
+      <p class="notice" role="<%= it.messageIsError ? 'alert' : 'status' %>"><%= it.message %></p>
+<% } %>
 <% if (!it.rows.length) { %>
       <p class="muted"><%= it.t('No registrations match these filters.') %></p>
 <% } else { %>
@@ -25,7 +28,7 @@
       <p class="table-scroll-hint muted" aria-hidden="true"><%= it.t('Scroll sideways to see all columns') %> &rarr;</p>
       <div class="table-scroll table-scroll--wide" tabindex="0" role="region" aria-label="<%= it.t('Registrations table') %>">
         <table>
-          <thead><tr><th><%= it.t('Household') %></th><th><%= it.t('Attendee') %></th><th><%= it.t('Age group') %></th><th><%= it.t('Performances') %></th><th><%= it.t('Amount') %></th><th><%= it.t('Payment') %></th></tr></thead>
+          <thead><tr><th><%= it.t('Household') %></th><th><%= it.t('Attendee') %></th><th><%= it.t('Age group') %></th><th><%= it.t('Performances') %></th><th><%= it.t('Amount') %></th><th><%= it.t('Payment') %></th><th><%= it.t('Registration edits') %></th></tr></thead>
 <% it.rows.forEach((row) => { const span = Math.max(row.attendees.length, 1); %>
           <tbody class="household-group">
 <% (row.attendees.length ? row.attendees : [null]).forEach((attendee, index) => { %>
@@ -43,6 +46,18 @@
               <td rowspan="<%= span %>"><%= row.performances.map((performance) => performance.title + ' (' + it.t('{n} min', { n: performance.durationMinutes }) + ')').join('; ') || it.t('None') %></td>
               <td rowspan="<%= span %>">$<%= (row.registration.totalCents / 100).toFixed(2) %></td>
               <td rowspan="<%= span %>"><%= row.payment?.status === 'confirmed' ? it.t('Confirmed') : row.payment?.status === 'pending' || !row.payment ? it.t('Pending') : row.payment.status %></td>
+              <td rowspan="<%= span %>">
+<% if (row.registration.status === 'cancelled') { %>
+                <%= it.t('Unavailable') %>
+<% } else if (row.registration.editEnabled) { %>
+                <%= it.t('Editing enabled') %>
+<% } else { %>
+                <form method="post" action="/admin/registrations/<%= row.registration.id %>/enable-edit?event=<%= it.event.slug %>&amp;status=<%= it.status %>">
+                  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+                  <button class="button" type="submit"><%= it.t('Enable edit mode') %></button>
+                </form>
+<% } %>
+              </td>
 <% } %>
             </tr>
 <% }) %>
