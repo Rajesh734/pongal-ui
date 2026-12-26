@@ -25,7 +25,7 @@ test.beforeAll(async () => {
   database = await migratedMemoryDb();
   await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
   const [event] = await database.db.select().from(events);
-  const now = new Date();
+  const now = new Date('2026-12-15T17:00:00.000Z');
   const { household } = await createOrLinkGoogleHousehold(database.db, {
     email: 'scanner-browser-test@example.com',
     name: 'Scanner browser test',
@@ -53,7 +53,7 @@ test.beforeAll(async () => {
   baseUrl = `https://localhost:${proxyPort}`;
 
   appConfig = testConfig({ APP_BASE_URL: baseUrl, GOOGLE_CLIENT_ID: 'browser-test-google-client-id' });
-  app = await buildApp(appConfig, { database, logLevel: 'silent' });
+  app = await buildApp(appConfig, { database, logLevel: 'silent', now: () => now });
   await app.listen({ port: 0, host: '127.0.0.1' });
 
   certificateDirectory = mkdtempSync(path.join(tmpdir(), 'pongal-browser-https-'));
@@ -281,12 +281,10 @@ test('registration validates on blur, hides volunteering for minors, and continu
 
   const whatsapp = page.getByLabel('WhatsApp number', { exact: true });
   await whatsapp.fill('9876543210');
-  await expect(page.locator('[data-validation-error-for="whatsappConsent"]')).toContainText('Agree before organizers contact you on WhatsApp.');
+  await expect(page.locator('[data-validation-error-for="whatsappConsent"]')).toHaveCount(0);
   await whatsapp.fill('9876543211');
-  await expect(page.locator('[data-validation-error-for="whatsappConsent"]')).toHaveCount(1);
+  await expect(page.locator('[data-validation-error-for="whatsappConsent"]')).toHaveCount(0);
   await whatsapp.fill('');
-  await expect(page.locator('[data-validation-error-for="whatsappConsent"]')).toHaveCount(1);
-  await expect(page.locator('[data-validation-error-for="whatsappConsent"]')).toBeHidden();
 
   const sameAsMobile = page.getByLabel('My WhatsApp number is the same as my mobile number');
   await sameAsMobile.check();
@@ -317,6 +315,13 @@ test('registration validates on blur, hides volunteering for minors, and continu
   await expect(childRow.locator('.attendee-volunteer input').first()).toBeDisabled();
   await expect(page.locator('[name="contactName"]')).toHaveCount(0);
   await expect(page.locator('[name="attendeeName"]')).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Continue to payment instructions' }).click();
+  const summary = page.locator('#registration-error-summary');
+  await expect(summary).toBeVisible();
+  await expect(summary).toBeFocused();
+  await expect(summary.getByRole('link', { name: 'Enter a valid email address, such as name@example.com.' })).toHaveAttribute('href', '#contactEmail');
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(360);
 
   const email = page.getByLabel('Email');
   await email.fill('family@example.com');

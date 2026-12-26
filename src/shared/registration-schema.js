@@ -186,9 +186,6 @@ export function buildRegistrationSchema(registrationConfig) {
       if (data.whatsappE164 && data.whatsappCountryCode === 'other' && !OTHER_CALLING_CODE.test(data.whatsappOtherCountryCode)) {
         ctx.addIssue({ code: 'custom', path: ['whatsappE164'], message: 'Enter a valid calling code for the WhatsApp number.' });
       }
-      if (data.whatsappE164 && !data.whatsappConsent) {
-        ctx.addIssue({ code: 'custom', path: ['whatsappConsent'], message: 'Please agree before we contact you on WhatsApp.' });
-      }
       if (data.mobileNumber.replace(/\D/g, '').length !== 10) {
         ctx.addIssue({ code: 'custom', path: ['mobileE164'], message: 'Enter a 10-digit mobile number.' });
       }

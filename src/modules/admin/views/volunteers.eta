@@ -21,6 +21,7 @@
         </select>
         <button class="button" type="submit"><%= it.t('Filter') %></button>
       </form>
+      <p><a class="button" href="/admin/volunteers.csv?event=<%= it.event.slug %>&amp;role=<%= it.roleFilter %>"><%= it.t('Export CSV') %></a></p>
 <% if (!it.rows.length) { %>
       <p class="muted"><%= it.t('No attendees have volunteered yet.') %></p>
 <% } else { %>

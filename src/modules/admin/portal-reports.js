@@ -110,6 +110,47 @@ export function volunteerRows(registrationRows, roleLabels, roleFilter = 'all') 
     })));
 }
 
+export function culturalProgramCsv(event, rows) {
+  const header = [
+    'Event', 'Registration ID', 'Household contact', 'Email', 'Mobile',
+    'Registration status', 'Payment status', 'Performance title', 'Performer or group',
+    'Participant count', 'Duration minutes', 'Compere introduction',
+  ];
+  const records = rows.flatMap((row) => row.performances.map((performance) => [
+    event.slug,
+    row.registration.id,
+    row.registration.contactName,
+    row.registration.contactEmail,
+    formatPhone(row.registration.contactMobileE164),
+    row.registration.status,
+    row.payment?.status ?? '',
+    performance.title,
+    performance.participantNames,
+    performance.participantCount,
+    performance.durationMinutes,
+    performance.compereIntroduction,
+  ]));
+  return toCsv([header, ...records]);
+}
+
+export function volunteerCsv(event, rows) {
+  const header = [
+    'Event', 'Registration ID', 'Household contact', 'Email', 'Attendee', 'Age group', 'Roles',
+  ];
+  return toCsv([
+    header,
+    ...rows.map((row) => [
+      event.slug,
+      row.registrationId,
+      row.householdName,
+      row.householdEmail,
+      row.attendeeName,
+      row.ageGroup,
+      row.roles.join('; '),
+    ]),
+  ]);
+}
+
 export function registrationCsv(event, rows) {
   const header = [
     'Event', 'Registration ID', 'Household contact', 'Email', 'Mobile', 'WhatsApp',

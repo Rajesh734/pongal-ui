@@ -11,12 +11,14 @@ import { buildCulturalPerformanceSchema } from '../../shared/registration-schema
 import {
   CulturalProgramError,
   CheckInPermissionError,
+  culturalProgramCsv,
   grantCheckInPermission,
   listActiveCheckInPermissions,
   listPortalRegistrations,
   registrationCsv,
   revokeCheckInPermission,
   updatePortalCulturalPerformance,
+  volunteerCsv,
   volunteerRows,
 } from './portal-reports.js';
 import {
@@ -175,6 +177,19 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
     const event = selectEvent(events, request.query.event);
     if (!event) return reply.code(404).send('No registration event is available.');
     return culturalProgramPage(request, reply, events, event);
+  });
+
+  app.get('/cultural-program.csv', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send('No registration event is available.');
+    const rows = await listPortalRegistrations(db, { eventId: event.id, status: 'all' });
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('cache-control', 'no-store')
+      .header('content-disposition', `attachment; filename="${event.slug}-cultural-program.csv"`)
+      .send(culturalProgramCsv(event, rows));
   });
 
   app.post('/cultural-program/deadline', async (request, reply) => {
@@ -533,6 +548,26 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
   app.get('/volunteers', async (request, reply) => {
     const message = request.query.granted === '1' ? request.t('Check-in access granted.') : null;
     return volunteersPage(request, reply, { eventSlug: request.query.event, role: request.query.role }, message);
+  });
+
+  app.get('/volunteers.csv', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send('No registration event is available.');
+    const roleOptions = event.configSnapshot.registration.volunteer_roles;
+    const roleFilter = roleOptions.some((option) => option.code === request.query.role)
+      ? request.query.role
+      : 'all';
+    const registrations = await listPortalRegistrations(db, { eventId: event.id, status: 'all' });
+    const roleLabels = Object.fromEntries(roleOptions.map((option) => [option.code, option.label]));
+    const rows = volunteerRows(registrations, roleLabels, roleFilter);
+    const rolePart = roleFilter === 'all' ? 'all' : roleFilter;
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('cache-control', 'no-store')
+      .header('content-disposition', `attachment; filename="${event.slug}-volunteers-${rolePart}.csv"`)
+      .send(volunteerCsv(event, rows));
   });
 
   async function checkInAccessPage(request, reply, eventSlug, message = null, statusCode = 200) {

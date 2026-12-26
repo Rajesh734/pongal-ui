@@ -37,4 +37,5 @@ Changes affect registration and payment schemas/services, organizer routes and v
 - Online payment processing or automatic bank/Zelle verification.
 - Partial household check-in or separate QR passes for individual attendees.
 - Changes to registrations that are cancelled or deleted.
-- Editing cultural details outside the existing cultural-edit rules, or changing survey CSV exports.
+- Changing cultural performances through an organizer-enabled full registration edit when the separate cultural-edit window is closed or disabled. Organizers retain their dedicated cultural-management controls after cutoff.
+- Changing survey CSV exports.

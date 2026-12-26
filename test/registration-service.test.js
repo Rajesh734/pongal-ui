@@ -163,12 +163,21 @@ describe('registration service', () => {
 
   it('creates a guest registration with pending payment and secure access', async () => {
     const { database, event, schema } = await setup();
-    const validation = validateRegistration(schema, validForm());
+    const validation = validateRegistration(schema, validForm({
+      whatsappSameAsMobile: 'yes',
+      whatsappConsent: false,
+      suggestions: 'Please keep the venue affordable.',
+    }));
     expect(validation.ok).toBe(true);
     const created = await createRegistration(database.db, { event, data: validation.data, now });
 
     expect(created.registration.status).toBe('payment_pending');
     expect(created.registration.totalCents).toBe(6000);
+    expect(created.registration.suggestions).toBe('Please keep the venue affordable.');
+    expect(created.registration.contactWhatsappE164).toBe('+16031234567');
+    expect(created.registration.whatsappConsentAt).toBeNull();
+    expect(created.household.whatsappE164).toBe('+16031234567');
+    expect(created.household.whatsappConsentAt).toBeNull();
     expect(created.payment.status).toBe('pending');
     expect(created.payment.amountCents).toBe(6000);
     expect(created.accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -211,9 +220,10 @@ describe('registration service', () => {
 
   it('audits registration edits and resets previous payment declarations', async () => {
     const { database, event, schema } = await setup();
-    const original = validateRegistration(schema, validForm());
+    const original = validateRegistration(schema, validForm({ suggestions: 'Original suggestion' }));
     const created = await createRegistration(database.db, { event, data: original.data, now });
     const updated = validateRegistration(schema, validForm({
+      suggestions: 'Updated suggestion',
       attendees: [{ name: 'Priya', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }],
     }));
     await database.db.update(registrationPayments).set({ payerName: 'Priya', zelleReference: 'ref', declaredAt: now }).where(eq(registrationPayments.registrationId, created.registration.id));
@@ -226,11 +236,49 @@ describe('registration service', () => {
 
     const result = await updateRegistration(database.db, { event, registrationId: created.registration.id, data: updated.data, now: new Date(now.getTime() + 1000) });
     expect(result.registration.totalCents).toBe(3500);
+    expect(result.registration.suggestions).toBe('Updated suggestion');
     expect(result.payment).toMatchObject({ status: 'pending', amountCents: 3500, payerName: null, zelleReference: null, declaredAt: null });
 
+    const [stored] = await database.db.select().from(registrations).where(eq(registrations.id, created.registration.id));
+    expect(stored.suggestions).toBe('Updated suggestion');
     const history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, created.registration.id));
     expect(history.map((entry) => entry.action)).toEqual(['create', 'update', 'update']);
     expect(history[2].snapshot.attendees).toHaveLength(1);
+  });
+
+  it('preserves cultural performances when a full edit is saved after the cultural cutoff', async () => {
+    const { database, event, schema } = await setup();
+    const originalPerformance = {
+      title: 'Family Dance',
+      participantNames: 'Priya and Arun',
+      participantCount: 2,
+      durationMinutes: 5,
+      compereIntroduction: 'A family dance.',
+    };
+    const original = validateRegistration(schema, validForm({ performances: [originalPerformance] }));
+    const created = await createRegistration(database.db, { event, data: original.data, now });
+    await enableRegistrationEdit(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+      now,
+    });
+    const submitted = validateRegistration(schema, validForm({
+      suggestions: 'Non-cultural edit is allowed.',
+      performances: [{ ...originalPerformance, title: 'Changed after cutoff' }],
+    }));
+    const closedEvent = { ...event, culturalEditDeadlineDate: '2026-11-23' };
+
+    const result = await updateRegistration(database.db, {
+      event: closedEvent,
+      registrationId: created.registration.id,
+      data: submitted.data,
+      now: new Date('2026-11-24T05:00:00.000Z'),
+    });
+
+    expect(result.registration.suggestions).toBe('Non-cultural edit is allowed.');
+    expect(result.performances).toHaveLength(1);
+    expect(result.performances[0].title).toBe('Family Dance');
   });
 
   it('consumes edit permission while preserving confirmed payments, the QR token, and removed attendee rows', async () => {

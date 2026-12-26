@@ -4,9 +4,16 @@ import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { loadEventConfigs } from '../src/core/event-config.js';
 import { seedEvents } from '../src/db/seed-events.js';
-import { checkInPermissions, changeHistory, events, households, registrationCheckIns, registrationPasses, registrations } from '../src/db/schema/index.js';
+import { checkInPermissions, changeHistory, events, households, registrationAttendees, registrationCheckIns, registrationPasses, registrations } from '../src/db/schema/index.js';
 import { createOrLinkGoogleHousehold } from '../src/modules/auth/service.js';
-import { confirmRegistrationPayment, createRegistration } from '../src/modules/registration/service.js';
+import {
+  confirmRegistrationPayment,
+  createRegistration,
+  declarePaymentSent,
+  enableRegistrationEdit,
+  findRegistrationByAccessToken,
+  updateRegistration,
+} from '../src/modules/registration/service.js';
 import { CheckInAccessError, previewCheckIn, recordCheckIn, recordCheckInByRegistration, searchCheckInCandidates } from '../src/modules/registration/checkin-service.js';
 import { buildRegistrationSchema, validateRegistration } from '../src/shared/registration-schema.js';
 import { migratedMemoryDb } from './helpers.js';
@@ -61,7 +68,14 @@ async function setup({ permission = true, confirmed = true } = {}) {
         now,
       })
     : null;
-  return { database, event, household, registration: created.registration, token: confirmation?.token ?? null };
+  return {
+    database,
+    event,
+    household,
+    registration: created.registration,
+    accessToken: created.accessToken,
+    token: confirmation?.token ?? null,
+  };
 }
 
 describe('check-in service', () => {
@@ -126,6 +140,83 @@ describe('check-in service', () => {
       .rejects.toBeInstanceOf(CheckInAccessError);
     await expect(recordCheckIn(database.db, { eventId: event.id, operatorHouseholdId: household.id, token }))
       .rejects.toBeInstanceOf(CheckInAccessError);
+  });
+
+  it('keeps one token while balance and attendee changes control pass eligibility', async () => {
+    const { database, event, household, registration, accessToken, token } = await setup();
+    const originalAttendees = await database.db.select().from(registrationAttendees)
+      .where(eq(registrationAttendees.registrationId, registration.id));
+    const [originalPass] = await database.db.select().from(registrationPasses)
+      .where(eq(registrationPasses.registrationId, registration.id));
+    const schema = buildRegistrationSchema(event.configSnapshot.registration);
+    await enableRegistrationEdit(database.db, {
+      eventId: event.id,
+      registrationId: registration.id,
+      adminEmail: 'organizer@example.com',
+      now,
+    });
+    const validation = validateRegistration(schema, {
+      contactName: 'Priya',
+      contactEmail: 'priya@example.com',
+      mobileCountryCode: '+1',
+      mobileNumber: '6031234567',
+      attendees: [
+        { attendeeId: originalAttendees[0].id, name: 'Priya', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] },
+        { name: 'Kiran', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] },
+      ],
+      performances: [],
+    });
+
+    await updateRegistration(database.db, {
+      event,
+      registrationId: registration.id,
+      data: validation.data,
+      now,
+    });
+    const [editedPass] = await database.db.select().from(registrationPasses)
+      .where(eq(registrationPasses.registrationId, registration.id));
+    expect(editedPass.tokenHash).toBe(originalPass.tokenHash);
+    const unpaidAccess = await findRegistrationByAccessToken(database.db, accessToken, now, QR_KEY);
+    expect(unpaidAccess.entryPass).toBeNull();
+    expect(unpaidAccess.attendees.map((attendee) => attendee.name)).toEqual(['Priya', 'Kiran']);
+    await expect(previewCheckIn(database.db, {
+      eventId: event.id,
+      operatorHouseholdId: household.id,
+      token,
+    })).resolves.toEqual({ status: 'payment_pending' });
+
+    await declarePaymentSent(database.db, {
+      registrationId: registration.id,
+      payerName: 'Priya',
+      zelleReference: 'SUPPLEMENT-1',
+      now,
+    });
+    const supplemental = await confirmRegistrationPayment(database.db, {
+      eventId: event.id,
+      registrationId: registration.id,
+      adminEmail: 'organizer@example.com',
+      qrEncryptionKey: QR_KEY,
+      now,
+    });
+    expect(supplemental.token).toBe(token);
+    const restored = await previewCheckIn(database.db, {
+      eventId: event.id,
+      operatorHouseholdId: household.id,
+      token,
+    });
+    expect(restored.status).toBe('ready');
+    expect(restored.attendees.map((attendee) => attendee.name)).toEqual(['Priya', 'Kiran']);
+    const restoredAccess = await findRegistrationByAccessToken(database.db, accessToken, now, QR_KEY);
+    expect(restoredAccess.entryPass).toBe(token);
+
+    await database.db.update(registrations).set({ status: 'cancelled' }).where(eq(registrations.id, registration.id));
+    await expect(previewCheckIn(database.db, {
+      eventId: event.id,
+      operatorHouseholdId: household.id,
+      token,
+    })).resolves.toEqual({ status: 'payment_pending' });
+    const cancelledAccess = await findRegistrationByAccessToken(database.db, accessToken, now, QR_KEY);
+    expect(cancelledAccess.entryPass).toBeNull();
   });
 
   it('finds confirmed households by contact details and reports manual check-in state', async () => {

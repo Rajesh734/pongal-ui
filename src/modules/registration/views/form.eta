@@ -5,6 +5,21 @@
   const limits = reg.performance_duration_minutes;
   const price = (cents) => cents ? `$${cents / 100}` : t('Free');
   const ageOptions = [['11_plus', '11+', it.prices.age_11_plus], ['5_to_10', '5-10', it.prices.age_5_to_10], ['under_5', '0-4', it.prices.under_5]];
+  const errorTargets = {
+    contactName: 'attendeeName0',
+    contactEmail: 'contactEmail',
+    mobileE164: 'mobileNumber',
+    whatsappE164: 'whatsappNumber',
+    whatsappConsent: 'whatsappConsent',
+    suggestions: 'suggestions',
+    attendees: 'attendeeName0',
+    performances: 'performance-list',
+    form: 'registration-form',
+  };
+  const summaryErrors = Object.entries(it.errors).map(([key, message]) => ({
+    message,
+    target: errorTargets[key] ?? 'registration-form',
+  }));
 %>
     <section class="card registration-card">
       <h1><%= it.title %></h1>
@@ -206,6 +221,7 @@
       <% if (it.errors.performances) { %>
           <p class="error" role="alert"><%= it.errors.performances %></p>
       <% } %>
+          <fieldset class="cultural-edit-fields" <%= it.editMode && !it.culturalEditWindowOpen ? 'disabled' : '' %>>
           <div id="performance-list" data-max-performances="<%= reg.max_performances %>" data-limit-solo="<%= limits.solo %>" data-limit-small="<%= limits.group_2_to_4 %>" data-limit-large="<%= limits.group_5_plus %>">
       <% (it.values.performances ?? []).forEach((performance, index) => { %>
             <fieldset class="field performance-row form-card">
@@ -271,6 +287,7 @@
             </fieldset>
           </template>
           <button class="button button--add" type="button" id="add-performance"><span aria-hidden="true">+</span> <%= t('Add performance') %></button>
+          </fieldset>
         </section>
         <section class="form-section" aria-labelledby="total-heading">
         <div id="family-summary" class="family-summary" data-prices="<%= JSON.stringify(it.prices) %>" aria-live="polite">
@@ -279,6 +296,14 @@
           <p><span>5-10: <output data-count="age_5_to_10"><%= it.ageBandSummary.age_5_to_10.count %></output> x <%= price(it.prices.age_5_to_10) %></span> <output data-subtotal="age_5_to_10">$<%= (it.ageBandSummary.age_5_to_10.subtotalCents / 100).toFixed(2) %></output></p>
           <p><span>0-4: <output data-count="under_5"><%= it.ageBandSummary.under_5.count %></output> x <%= price(it.prices.under_5) %></span> <output data-subtotal="under_5">$<%= (it.ageBandSummary.under_5.subtotalCents / 100).toFixed(2) %></output></p>
           <p class="family-summary__total"><strong><%= t('Total due') %></strong> <strong><output id="family-total">$<%= (it.initialTotalCents / 100).toFixed(2) %></output></strong></p>
+        </div>
+        <div id="registration-error-summary" class="error-summary" role="alert" tabindex="-1" data-registration-error-summary <%= summaryErrors.length ? '' : 'hidden' %>>
+          <p><%= t('There are errors in your submission. Review the highlighted fields.') %></p>
+          <ul data-registration-error-list>
+<% summaryErrors.forEach(({ target, message }) => { %>
+            <li><a href="#<%= target %>"><%= message %></a></li>
+<% }) %>
+          </ul>
         </div>
         <button class="button primary" type="submit"><%= it.editMode ? t('Save registration changes') : t('Continue to payment instructions') %></button>
         </section>

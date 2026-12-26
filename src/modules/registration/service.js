@@ -15,6 +15,7 @@ import {
   registrations,
 } from '../../db/schema/index.js';
 import { normalizeEmail } from '../../db/repos/households.js';
+import { registrationDeadlineCloseAt } from '../../shared/registration-deadline.js';
 import { createProtectedPass, revealProtectedPass } from './pass-tokens.js';
 
 const ACCESS_TOKEN_TTL_MS = 365 * 24 * 60 * 60 * 1000;
@@ -102,7 +103,7 @@ async function findOrUpdateHousehold(tx, data, householdId, now) {
         name: data.contactName,
         mobileE164: data.mobileE164,
         whatsappE164: data.whatsappE164,
-        whatsappConsentAt: data.whatsappE164 ? now : null,
+        whatsappConsentAt: data.whatsappE164 && data.whatsappConsent ? now : null,
         updatedAt: now,
       })
       .where(eq(households.id, household.id))
@@ -120,7 +121,7 @@ async function findOrUpdateHousehold(tx, data, householdId, now) {
         name: data.contactName,
         mobileE164: data.mobileE164,
         whatsappE164: data.whatsappE164,
-        whatsappConsentAt: data.whatsappE164 ? now : null,
+        whatsappConsentAt: data.whatsappE164 && data.whatsappConsent ? now : null,
         updatedAt: now,
       })
       .where(eq(households.id, existing.id))
@@ -136,7 +137,7 @@ async function findOrUpdateHousehold(tx, data, householdId, now) {
       name: data.contactName,
       mobileE164: data.mobileE164,
       whatsappE164: data.whatsappE164,
-      whatsappConsentAt: data.whatsappE164 ? now : null,
+      whatsappConsentAt: data.whatsappE164 && data.whatsappConsent ? now : null,
     })
     .returning();
   await writeHistory(tx, 'household', created.id, 'create', created, 'public');
@@ -166,7 +167,7 @@ export async function createRegistration(db, { event, data, householdId = null, 
         contactMobileE164: data.mobileE164,
         contactWhatsappE164: data.whatsappE164,
         suggestions: data.suggestions,
-        whatsappConsentAt: data.whatsappE164 ? now : null,
+        whatsappConsentAt: data.whatsappE164 && data.whatsappConsent ? now : null,
         status: 'payment_pending',
         totalCents: data.totalCents,
         createdAt: now,
@@ -473,6 +474,9 @@ export function updateRegistration(db, {
       .select()
       .from(registrationPerformances)
       .where(eq(registrationPerformances.registrationId, existing.id));
+    const culturalEditsOpen = !event.culturalEditsDisabled
+      && (!event.culturalEditDeadlineDate
+        || now < registrationDeadlineCloseAt(event.culturalEditDeadlineDate, event.timezone));
 
     const [registration] = await tx
       .update(registrations)
@@ -481,6 +485,7 @@ export function updateRegistration(db, {
         contactEmail: normalizeEmail(data.contactEmail),
         contactMobileE164: data.mobileE164,
         contactWhatsappE164: data.whatsappE164,
+        suggestions: data.suggestions,
         whatsappConsentAt: data.whatsappE164 && data.whatsappConsent ? now : null,
         totalCents: data.totalCents,
         editEnabled: false,
@@ -503,7 +508,9 @@ export function updateRegistration(db, {
         .set({ deletedAt: now })
         .where(and(inArray(registrationAttendees.id, removedAttendeeIds), isNull(registrationAttendees.deletedAt)));
     }
-    await tx.delete(registrationPerformances).where(eq(registrationPerformances.registrationId, registration.id));
+    if (culturalEditsOpen) {
+      await tx.delete(registrationPerformances).where(eq(registrationPerformances.registrationId, registration.id));
+    }
 
     const attendees = [];
     for (const attendee of data.attendees) {
@@ -537,12 +544,14 @@ export function updateRegistration(db, {
       }
       attendees.push({ ...savedAttendee, volunteerRoles: attendee.volunteerRoles });
     }
-    const performances = data.performances.length
-      ? await tx
-          .insert(registrationPerformances)
-          .values(data.performances.map((performance) => ({ registrationId: registration.id, ...performance, createdAt: now })))
-          .returning()
-      : [];
+    const performances = culturalEditsOpen
+      ? data.performances.length
+        ? await tx
+            .insert(registrationPerformances)
+            .values(data.performances.map((performance) => ({ registrationId: registration.id, ...performance, createdAt: now })))
+            .returning()
+        : []
+      : oldPerformances;
     const [household] = await tx.select().from(households).where(eq(households.id, existing.householdId));
     const [paymentRows, refunds] = await Promise.all([
       tx.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)),

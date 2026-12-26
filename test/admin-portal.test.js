@@ -570,6 +570,79 @@ describe('organizer portal reports', () => {
     expect(noStageVolunteers.body).toContain('No attendees have volunteered yet.');
   });
 
+  it('excludes soft-deleted attendees from normal views and CSV while retaining their rows', async () => {
+    const { created } = await setup();
+    const [removed] = await database.db.select().from(registrationAttendees)
+      .where(eq(registrationAttendees.registrationId, created.registration.id));
+    await database.db.update(registrationAttendees)
+      .set({ deletedAt: new Date() })
+      .where(eq(registrationAttendees.id, removed.id));
+
+    const guest = await app.inject(`/register/access/${created.accessToken}`);
+    const registrationsPage = await app.inject({ url: '/admin/registrations?event=pongal-2027', headers: adminHeaders() });
+    const volunteersPage = await app.inject({ url: '/admin/volunteers?event=pongal-2027', headers: adminHeaders() });
+    const csv = await app.inject({ url: '/admin/registrations.csv?event=pongal-2027', headers: adminHeaders() });
+
+    for (const response of [guest, registrationsPage, volunteersPage, csv]) {
+      expect(response.body).not.toContain('=2+2');
+    }
+    expect(csv.body).toContain('"Nila"');
+    expect(volunteersPage.body).toContain('No attendees have volunteered yet.');
+    const retained = await database.db.select().from(registrationAttendees).where(eq(registrationAttendees.id, removed.id));
+    expect(retained).toHaveLength(1);
+    expect(retained[0].deletedAt).toBeInstanceOf(Date);
+  });
+
+  it('exports filtered cultural and volunteer CSV files with spreadsheet-safe output', async () => {
+    const { event } = await setup();
+    const culturalPage = await app.inject({ url: '/admin/cultural-program?event=pongal-2027', headers: adminHeaders() });
+    expect(culturalPage.body).toContain('href="/admin/cultural-program.csv?event=pongal-2027"');
+    const volunteerPage = await app.inject({ url: '/admin/volunteers?event=pongal-2027&role=photography', headers: adminHeaders() });
+    expect(volunteerPage.body).toContain('href="/admin/volunteers.csv?event=pongal-2027&amp;role=photography"');
+
+    const cultural = await app.inject({
+      url: '/admin/cultural-program.csv?event=pongal-2027',
+      headers: adminHeaders(),
+    });
+    expect(cultural.statusCode).toBe(200);
+    expect(cultural.headers['content-type']).toContain('text/csv; charset=utf-8');
+    expect(cultural.headers['content-disposition']).toContain('pongal-2027-cultural-program.csv');
+    expect(cultural.body.startsWith('\uFEFF')).toBe(true);
+    expect(cultural.body).toContain('\r\n');
+    expect(cultural.body).toContain('"Performance title"');
+    expect(cultural.body).toContain('"Compere introduction"');
+    expect(cultural.body).toContain("'=Household");
+    expect(cultural.body.split('\r\n')).toHaveLength(2);
+
+    const volunteers = await app.inject({
+      url: '/admin/volunteers.csv?event=pongal-2027&role=photography',
+      headers: adminHeaders(),
+    });
+    expect(volunteers.statusCode).toBe(200);
+    expect(volunteers.headers['content-disposition']).toContain('pongal-2027-volunteers-photography.csv');
+    expect(volunteers.body.startsWith('\uFEFF')).toBe(true);
+    expect(volunteers.body).toContain("'=2+2");
+    expect(volunteers.body).toContain('"Registration desk; Photography"');
+    expect(volunteers.body.split('\r\n')).toHaveLength(2);
+
+    const [emptyEvent] = await database.db.insert(events).values({
+      slug: 'pongal-2027-empty-exports',
+      name: 'Empty Pongal export event',
+      timezone: event.timezone,
+      surveyOpensAt: event.surveyOpensAt,
+      surveyClosesAt: event.surveyClosesAt,
+      configSnapshot: event.configSnapshot,
+      configHash: event.configHash,
+    }).returning();
+    const emptyCultural = await app.inject({ url: `/admin/cultural-program.csv?event=${emptyEvent.slug}`, headers: adminHeaders() });
+    const emptyVolunteers = await app.inject({ url: `/admin/volunteers.csv?event=${emptyEvent.slug}&role=stage_setup`, headers: adminHeaders() });
+    expect(emptyCultural.body.split('\r\n')).toHaveLength(1);
+    expect(emptyVolunteers.body.split('\r\n')).toHaveLength(1);
+
+    expect((await app.inject('/admin/cultural-program.csv?event=pongal-2027')).statusCode).toBe(403);
+    expect((await app.inject('/admin/volunteers.csv?event=pongal-2027')).statusCode).toBe(403);
+  });
+
   it('exports one UTF-8 CSV row per attendee and neutralizes spreadsheet formulas', async () => {
     await setup();
     const response = await app.inject({

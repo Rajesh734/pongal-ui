@@ -53,6 +53,11 @@ An authenticated household or guest with a valid registration access link MUST b
 - **WHEN** a signed-in household requests an edit for a registration it does not own
 - **THEN** the system reveals no registration data and makes no changes
 
+#### Scenario: Full edit occurs after the cultural cutoff
+- **GIVEN** an organizer enabled a one-time full edit but the separate cultural-edit window is closed or disabled
+- **WHEN** the household submits valid changes, including cultural form values
+- **THEN** the non-cultural registration changes are saved, the existing cultural performances remain unchanged, and the one-time edit permission is consumed
+
 ### Requirement: Registration errors are visible beside the submit action
 When registration validation fails in the browser or on the server, the form MUST show an accessible error summary immediately above the Submit button and bring the summary into view. The summary MUST tell the visitor that the submission has errors.
 

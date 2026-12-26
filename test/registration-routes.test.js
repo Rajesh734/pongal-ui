@@ -138,6 +138,41 @@ function csrfForm(page, payload, extraCookie = '') {
 }
 
 describe('registration routes', () => {
+  it('renders linked registration errors immediately above Submit', async () => {
+    await setup();
+    const form = await app.inject('/register');
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/register',
+      ...csrfForm(form, registrationPayload({ contactEmail: 'not-an-email' })),
+    });
+
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.body).toContain('id="registration-error-summary"');
+    expect(invalid.body).toContain('There are errors in your submission. Review the highlighted fields.');
+    expect(invalid.body).toContain('href="#contactEmail"');
+    expect(invalid.body.indexOf('id="registration-error-summary"'))
+      .toBeLessThan(invalid.body.indexOf('Continue to payment instructions</button>'));
+  });
+
+  it('accepts a WhatsApp number without inferring contact consent', async () => {
+    await setup();
+    const form = await app.inject('/register');
+    const response = await app.inject({
+      method: 'POST',
+      url: '/register',
+      ...csrfForm(form, registrationPayload({ whatsappConsent: false })),
+    });
+
+    expect(response.statusCode).toBe(303);
+    const [registration] = await database.db.select().from(registrations);
+    const [household] = await database.db.select().from(households);
+    expect(registration.contactWhatsappE164).toBe('+919876543210');
+    expect(registration.whatsappConsentAt).toBeNull();
+    expect(household.whatsappE164).toBe('+919876543210');
+    expect(household.whatsappConsentAt).toBeNull();
+  });
+
   it('shows the registration page in the selected language without translating what the visitor typed', async () => {
     await setup();
     const form = await app.inject('/register');
@@ -906,6 +941,58 @@ describe('registration routes', () => {
     currentTime = new Date('2026-12-15T18:00:00.000Z');
     const expiredLink = await app.inject(`/register/edit/${token}`);
     expect(expiredLink.statusCode).toBe(404);
+  });
+
+  it('keeps cultural fields read-only during a full edit after the cultural cutoff', async () => {
+    const currentTime = new Date('2026-12-15T17:00:00.000Z');
+    await setup({ now: () => currentTime });
+    const [event] = await database.db.select().from(events).where(eq(events.slug, 'pongal-2027'));
+    const schema = buildRegistrationSchema(event.configSnapshot.registration);
+    const validation = validateRegistration(schema, registrationPayload({
+      performances: [{
+        title: 'Family Dance',
+        participantNames: 'Priya and Arun',
+        participantCount: 2,
+        durationMinutes: 5,
+        compereIntroduction: 'A family dance.',
+      }],
+    }));
+    const created = await createRegistration(database.db, { event, data: validation.data, now: currentTime });
+    await enableRegistrationEdit(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+      now: currentTime,
+    });
+    await database.db.update(events)
+      .set({ culturalEditsDisabled: true })
+      .where(eq(events.id, event.id));
+
+    const editPage = await app.inject(`/register/edit/${created.accessToken}`);
+    expect(editPage.statusCode).toBe(200);
+    expect(editPage.body).toContain('class="cultural-edit-fields" disabled');
+    expect(editPage.body).toContain('value="Family Dance"');
+
+    const saved = await app.inject({
+      method: 'POST',
+      url: `/register/edit/${created.accessToken}`,
+      ...csrfForm(editPage, {
+        ...registrationPayload(),
+        suggestions: 'Updated while cultural edits are closed.',
+        performanceTitle: ['Tampered dance'],
+        performanceParticipants: ['Other family'],
+        performanceParticipantCount: ['3'],
+        performanceDuration: ['6'],
+        performanceIntroduction: ['Tampered introduction.'],
+      }),
+    });
+    expect(saved.statusCode).toBe(303);
+    const [registration] = await database.db.select().from(registrations)
+      .where(eq(registrations.id, created.registration.id));
+    const [performance] = await database.db.select().from(registrationPerformances)
+      .where(eq(registrationPerformances.registrationId, created.registration.id));
+    expect(registration.suggestions).toBe('Updated while cultural edits are closed.');
+    expect(performance.title).toBe('Family Dance');
   });
 
   it('Signed-in registration uses the authenticated household', async () => {

@@ -21,7 +21,7 @@ See proposal.md for motivation and the spec deltas for behavior. The admin plugi
 
 ### D1. Store one-time edit permission on each registration
 
-Add a disabled-by-default edit-enabled flag to `registrations`, with the enabling organizer and timestamp for attribution. An organizer mutation enables or re-enables one successful household save. The registration update transaction verifies ownership and permission, applies validated registration changes, and consumes the flag atomically. Invalid submissions leave it enabled. The registration's event-specific contact details may change, but the linked household account identity does not.
+Add a disabled-by-default edit-enabled flag to `registrations`, with the enabling organizer and timestamp for attribution. An organizer mutation enables or re-enables one successful household save. The registration update transaction verifies ownership and permission, applies validated registration changes, and consumes the flag atomically. Invalid submissions leave it enabled. The registration's event-specific contact details may change, but the linked household account identity does not. Cultural performances are updated by this full edit only while the separate cultural-edit window is open; otherwise the existing performances are preserved while other registration changes continue.
 
 - **Alternative: event-wide edit deadline** — rejected because the user requests enabling edits for a particular family only when they ask.
 - **Alternative: allow edits until an organizer disables them** — rejected because the user selected a single successful save per enable action.

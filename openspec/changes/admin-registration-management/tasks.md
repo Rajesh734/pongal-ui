@@ -20,26 +20,26 @@
 - [x] 3.3 Add supplemental-payment submission and organizer confirmation with stale-amount protection; test pending-to-confirmed history, unchanged payment totals on stale confirmation, confirmation email, and reuse of the same pass.
 - [x] 3.4 Add the organizer refund queue and completion action; test calculated refund amounts, organizer/time history, and that repeated submissions cannot record the same refund twice.
 - [x] 3.5 Add refund email delivery state and retry behavior; test successful delivery, SMTP failure retaining the completed refund, and retry without a duplicate refund record.
-- [ ] 3.6 Add the refund email and payment-adjustment messages to English, Tamil, Telugu, Kannada, and Malayalam catalogs; test rendered emails and public messages in each language.
+- [x] 3.6 Add the refund email and payment-adjustment messages to English, Tamil, Telugu, Kannada, and Malayalam catalogs; test rendered emails and public messages in each language.
 
 ## 4. QR eligibility and active attendee reads
 
-- [ ] 4.1 Filter soft-deleted attendees from totals, volunteer reports, registration views, CSV inputs, and check-in; test removed attendees are excluded while their history remains.
-- [ ] 4.2 Enforce the current balance during pass display and scan, and show the current attendee list without rotating the opaque token; test added/removed attendees, unpaid balance denial, restored eligibility after confirmation, and cancelled registrations.
+- [x] 4.1 Filter soft-deleted attendees from totals, volunteer reports, registration views, CSV inputs, and check-in; test removed attendees are excluded while their history remains.
+- [x] 4.2 Enforce the current balance during pass display and scan, and show the current attendee list without rotating the opaque token; test added/removed attendees, unpaid balance denial, restored eligibility after confirmation, and cancelled registrations.
 
 ## 5. Cultural and volunteer CSV exports
 
-- [ ] 5.1 Add the event-filtered cultural-program CSV link and download; test columns, one row per performance, empty events, formula protection, UTF-8 BOM, CRLF, and organizer-only access.
-- [ ] 5.2 Add the event/role-filtered volunteer CSV link and download; test parity with visible rows, empty filters, formula protection, UTF-8 BOM, CRLF, and organizer-only access.
-- [ ] 5.3 Document the cultural-program and volunteer export routes in `openspec/route-map.md`; verify the route map matches the filters and authentication behavior.
+- [x] 5.1 Add the event-filtered cultural-program CSV link and download; test columns, one row per performance, empty events, formula protection, UTF-8 BOM, CRLF, and organizer-only access.
+- [x] 5.2 Add the event/role-filtered volunteer CSV link and download; test parity with visible rows, empty filters, formula protection, UTF-8 BOM, CRLF, and organizer-only access.
+- [x] 5.3 Document the cultural-program and volunteer export routes in `openspec/route-map.md`; verify the route map matches the filters and authentication behavior.
 
 ## 6. Registration validation and WhatsApp options
 
-- [ ] 6.1 Make WhatsApp number and consent optional in shared/browser validation and persist consent only when explicitly given; test missing consent, same-as-mobile, invalid numbers, and no inferred consent.
-- [ ] 6.2 Add and focus an accessible registration error summary immediately above Submit for client and server validation failures; test field links/messages and a 360 px browser flow.
+- [x] 6.1 Make WhatsApp number and consent optional in shared/browser validation and persist consent only when explicitly given; test missing consent, same-as-mobile, invalid numbers, and no inferred consent.
+- [x] 6.2 Add and focus an accessible registration error summary immediately above Submit for client and server validation failures; test field links/messages and a 360 px browser flow.
 
 ## 7. Integrated verification and deployment
 
-- [ ] 7.1 Run focused registration, admin, payment, CSV, and check-in tests plus `openspec validate admin-registration-management --type change --strict`; resolve failures and verify all scenarios are covered.
-- [ ] 7.2 Run `npm test` and `npm run test:browser`; verify the integrated guest, account, organizer, payment-adjustment, refund, CSV, and QR flows.
+- [x] 7.1 Run focused registration, admin, payment, CSV, and check-in tests plus `openspec validate admin-registration-management --type change --strict`; resolve failures and verify all scenarios are covered.
+- [x] 7.2 Run `npm test` and `npm run test:browser`; verify the integrated guest, account, organizer, payment-adjustment, refund, CSV, and QR flows.
 - [ ] 7.3 Deploy the migration and application to non-production; verify one-time editing, additional payment confirmation, refund email retry, both CSV downloads, optional WhatsApp consent, and the updated QR attendee list before production rollout.

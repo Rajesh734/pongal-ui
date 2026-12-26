@@ -9,7 +9,7 @@ import { buildApp } from '../src/server.js';
 import { createHouseholdSession, createOrLinkGoogleHousehold } from '../src/modules/auth/service.js';
 import { buildRegistrationSchema, validateRegistration } from '../src/shared/registration-schema.js';
 import { CATALOGS, LOCALES } from '../src/shared/i18n/index.js';
-import { editLinkEmail, registrationAccessEmail, verificationEmail } from '../src/modules/survey/mailer.js';
+import { editLinkEmail, registrationAccessEmail, registrationRefundEmail, verificationEmail } from '../src/modules/survey/mailer.js';
 import { migratedMemoryDb, testConfig } from './helpers.js';
 import { surveyApp } from './survey-app.js';
 
@@ -126,10 +126,10 @@ afterEach(async () => {
   database = undefined;
 });
 
-async function setup({ now } = {}) {
+async function setup({ now = () => new Date('2026-12-15T17:00:00.000Z') } = {}) {
   database = await migratedMemoryDb();
   await seedEvents(database.db, loadEventConfigs('config/events'), { info() {} });
-  app = await buildApp(testConfig({ APP_BASE_URL, QR_PASS_ENCRYPTION_KEY: QR_KEY }), { database, ...(now ? { now } : {}) });
+  app = await buildApp(testConfig({ APP_BASE_URL, QR_PASS_ENCRYPTION_KEY: QR_KEY }), { database, now });
 }
 
 const lang = (code) => ({ cookie: `pongal_lang=${code}` });
@@ -258,6 +258,8 @@ describe('language selection', () => {
     const status = await app.inject({ url: `/register/access/${token}`, headers: lang(code) });
     expect(status.body).toContain(translate('No cultural performances have been submitted.'));
     expect(status.body).toContain(translate('Contact the organizers for changes to non-cultural registration details. Cultural details can only be updated during the open edit window.'));
+    const updatedRegistrationStatus = await app.inject({ url: `/register/access/${token}?updated=1`, headers: lang(code) });
+    expect(updatedRegistrationStatus.body).toContain(translate('Registration updated. Review the revised payment balance below.'));
     const [statusBeforeDate, statusAfterDate] = translate('You can update cultural details until {date}. Other registration details cannot be changed online.').split('{date}');
     expect(status.body).toContain(statusBeforeDate);
     expect(status.body).toContain(statusAfterDate);
@@ -419,6 +421,23 @@ describe('localized survey, emails and organizer pages', () => {
     expect(editLinkEmail({ eventName: 'Pongal 2027', link: 'https://example.org/e', closesText: 'Tue', t }).subject).toBe(CATALOGS.ml['Your {event} survey link'].replace('{event}', 'Pongal 2027'));
     expect(verificationEmail({ link: 'https://example.org/v/1' }).subject).toBe('Verify your Pongal family account');
     expect(registrationAccessEmail({ eventName: 'Pongal 2027', link: 'https://example.org/r' }).subject).toBe('Pongal 2027 registration received');
+
+    for (const code of ['en', 'ta', 'te', 'kn', 'ml']) {
+      const translate = (key, vars) => (CATALOGS[code][key] ?? key)
+        .replace(/\{(\w+)\}/g, (match, name) => vars?.[name] ?? match);
+      const email = registrationRefundEmail({
+        eventName: 'Pongal 2027',
+        name: 'Priya',
+        amountCents: 3500,
+        link: 'https://example.org/r',
+        t: translate,
+      });
+      expect(email.subject).toContain(code === 'en' ? 'Pongal 2027 refund processed' : translate('{event} refund processed', { event: 'Pongal 2027' }));
+      expect(email.text).toContain(translate('Your {amount} refund for {event} has been processed.', {
+        amount: '$35.00',
+        event: 'Pongal 2027',
+      }));
+    }
   });
 
   it('keeps organizer pages in English and without the language bar', async () => {

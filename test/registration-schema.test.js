@@ -142,13 +142,14 @@ describe('registration schema', () => {
     expect(result.errors.attendees).toBe('Enter a name for each attendee.');
   });
 
-  it('rejects a WhatsApp number without consent', () => {
+  it('accepts a WhatsApp number without consent', () => {
     const result = validateRegistration(schema, validRegistration({ whatsappConsent: false }));
-    expect(result.ok).toBe(false);
-    expect(result.errors.whatsappConsent).toBe('Please agree before we contact you on WhatsApp.');
+    expect(result.ok).toBe(true);
+    expect(result.data.whatsappE164).toBe('+919876543210');
+    expect(result.data.whatsappConsent).toBe(false);
   });
 
-  it('uses the mobile number for WhatsApp when marked the same', () => {
+  it('uses the mobile number for WhatsApp when marked the same without inferring consent', () => {
     const result = validateRegistration(schema, validRegistration({
       whatsappSameAsMobile: 'yes', whatsappCountryCode: '+91', whatsappNumber: '1111111111', whatsappConsent: true,
     }));
@@ -156,7 +157,9 @@ describe('registration schema', () => {
     expect(result.data.whatsappE164).toBe(result.data.mobileE164);
 
     const withoutConsent = validateRegistration(schema, validRegistration({ whatsappSameAsMobile: 'yes', whatsappConsent: false }));
-    expect(withoutConsent.errors.whatsappConsent).toBe('Please agree before we contact you on WhatsApp.');
+    expect(withoutConsent.ok).toBe(true);
+    expect(withoutConsent.data.whatsappE164).toBe(withoutConsent.data.mobileE164);
+    expect(withoutConsent.data.whatsappConsent).toBe(false);
 
     const badMobile = validateRegistration(schema, validRegistration({ whatsappSameAsMobile: 'yes', mobileNumber: '123' }));
     expect(badMobile.errors.mobileE164).toBe('Enter a 10-digit mobile number.');

@@ -80,6 +80,43 @@ function validate(field) {
   return !message;
 }
 
+function focusErrorSummary(summary) {
+  summary.hidden = false;
+  requestAnimationFrame(() => {
+    summary.focus({ preventScroll: true });
+    summary.scrollIntoView({ block: 'center' });
+  });
+}
+
+function populateErrorSummary(form) {
+  const summary = form.querySelector('[data-registration-error-summary]');
+  const list = summary?.querySelector('[data-registration-error-list]');
+  if (!summary || !list) return;
+  list.replaceChildren();
+  const errors = [...form.querySelectorAll('.field-error:not([hidden])')]
+    .map((error) => {
+      const target = error.dataset.validationErrorFor
+        ? form.querySelector(`#${CSS.escape(error.dataset.validationErrorFor)}`)
+        : error.closest('.attendee-volunteer')?.querySelector('input');
+      return { error, target };
+    })
+    .filter(({ error, target }) => error.textContent.trim() && target);
+  for (const [index, { error, target }] of errors.entries()) {
+    if (!target.id) target.id = `registration-error-target-${index}`;
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = `#${target.id}`;
+    link.textContent = error.textContent.trim();
+    item.append(link);
+    list.append(item);
+  }
+  if (!errors.length) {
+    summary.hidden = true;
+    return;
+  }
+  focusErrorSummary(summary);
+}
+
 function validateConditionalGroups(form, { submitting = false } = {}) {
   let valid = true;
   for (const row of form.querySelectorAll('.attendee-row')) {
@@ -108,25 +145,6 @@ function validateConditionalGroups(form, { submitting = false } = {}) {
     }
     if (missingRole) valid = false;
   }
-  const whatsapp = form.querySelector('[name="whatsappNumber"]');
-  const whatsappSame = form.querySelector('[name="whatsappSameAsMobile"]');
-  const consent = form.querySelector('[name="whatsappConsent"]');
-  if (consent) {
-    const error = errorElement(consent);
-    if (error.dataset.groupValidation === 'whatsapp') {
-      error.textContent = '';
-      error.hidden = true;
-      error.dataset.groupValidation = '';
-      consent.setAttribute('aria-invalid', 'false');
-    }
-    if ((whatsappSame?.checked || (!whatsapp?.disabled && whatsapp?.value.trim())) && !consent.checked) {
-      error.textContent = t('Agree before organizers contact you on WhatsApp.');
-      error.hidden = false;
-      error.dataset.groupValidation = 'whatsapp';
-      consent.setAttribute('aria-invalid', 'true');
-      valid = false;
-    }
-  }
   return valid;
 }
 
@@ -150,10 +168,13 @@ document.querySelectorAll('form[data-validate-on-blur]').forEach((form) => {
   });
   form.addEventListener('submit', (event) => {
     const fields = [...form.querySelectorAll(selectors)].filter((field) => !field.disabled && !field.closest('[hidden]'));
-    const firstInvalid = fields.find((field) => !validate(field));
-    if (!validateConditionalGroups(form, { submitting: true }) || firstInvalid) {
+    const invalidFields = fields.filter((field) => !validate(field));
+    const conditionalGroupsValid = validateConditionalGroups(form, { submitting: true });
+    if (!conditionalGroupsValid || invalidFields.length) {
       event.preventDefault();
-      (firstInvalid ?? form.querySelector('[data-volunteer-error]:not([hidden])')?.closest('.attendee-volunteer')?.querySelector('input'))?.focus();
+      populateErrorSummary(form);
     }
   });
+  const serverSummary = form.querySelector('[data-registration-error-summary]:not([hidden])');
+  if (serverSummary) focusErrorSummary(serverSummary);
 });

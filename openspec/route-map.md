@@ -41,6 +41,7 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | GET | `/admin` | Dashboard | organizer-operations |
 | GET, POST | `/admin/registration-deadline` | View or update an event's registration deadline | organizer-operations, admin-access |
 | GET | `/admin/cultural-program` | View cultural entries and edit the event's cultural-edit deadline | organizer-operations, admin-access |
+| GET | `/admin/cultural-program.csv` | Cultural-program CSV export for the selected event (`?event=`) | organizer-operations, admin-access |
 | POST | `/admin/cultural-program/deadline` | Set or clear an event's cultural-edit deadline and enable or disable household cultural edits | organizer-operations, admin-access, csrf |
 | POST | `/admin/cultural-program/:performanceId` | Update a registered cultural entry | organizer-operations, admin-access, csrf |
 | GET | `/admin/registrations`, `/admin/registrations.csv` | Registration list and attendee-level CSV export (`?event=&status=`) | organizer-operations |
@@ -48,6 +49,7 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | GET | `/admin/payments` | Pending payments | organizer-operations |
 | POST | `/admin/payments/:registrationId/confirm` | Confirm payment and issue pass | organizer-operations |
 | GET | `/admin/volunteers` | Volunteer roster | organizer-operations |
+| GET | `/admin/volunteers.csv` | Volunteer CSV export for the selected event and role filter (`?event=&role=`) | organizer-operations, admin-access |
 | GET | `/admin/check-in-access` | Who may scan passes | organizer-operations |
 | POST | `/admin/check-in-access/grant`, `/admin/check-in-access/:permissionId/revoke` | Grant or revoke scan access (grant also accepts `from=volunteers`, used by the Volunteers page buttons) | organizer-operations |
 | GET | `/admin/events/:event/responses.csv` | Survey CSV export (active responses, oldest first) | survey-csv-export, admin-access |
