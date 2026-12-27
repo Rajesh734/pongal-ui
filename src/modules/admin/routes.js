@@ -4,6 +4,7 @@ import { surveyState } from '../../core/survey-state.js';
 import { countActiveResponses, findEventBySlug, listEvents } from '../survey/repo.js';
 import { listSurveyExportRows, surveyCsv } from '../survey/export.js';
 import { isValidLocalDate, timestampInZone } from '../../core/time.js';
+import { formatPhone } from '../../core/csv.js';
 import { hasValidCsrfToken, isSameOrigin, issueCsrfToken } from '../../core/csrf.js';
 import { inTransaction, writeHistory } from '../../db/history.js';
 import { events as eventTable, feedbackSubmissions, registrationRefunds, registrations } from '../../db/schema/index.js';
@@ -290,6 +291,7 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
       event,
       status,
       rows,
+      formatPhone,
       message: request.query.edit === 'enabled' ? request.t('Registration editing enabled.') : null,
       csrfToken: issueCsrfToken(request, reply, config),
     });
@@ -319,6 +321,7 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
         event,
         status,
         rows,
+        formatPhone,
         message: request.t(error.message),
         messageIsError: true,
         csrfToken: issueCsrfToken(request, reply, config),

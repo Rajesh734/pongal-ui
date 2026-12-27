@@ -620,6 +620,8 @@ export default {
   "Edit registration details": "பதிவு விவரங்களைத் திருத்தவும்",
   "Confirmed payments: {amount}": "உறுதிப்படுத்தப்பட்ட பணம்: {amount}",
   "Remaining balance: {amount}": "மீதமுள்ள நிலுவை: {amount}",
+  "Paid: {amount}": "செலுத்தியது: {amount}",
+  "Due: {amount}": "நிலுவை: {amount}",
   "Refund pending with the organizers: {amount}": "ஏற்பாட்டாளர்களிடம் நிலுவையிலுள்ள திருப்பிச் செலுத்துதல்: {amount}",
   "Submit additional payment details": "கூடுதல் பண விவரங்களைச் சமர்ப்பிக்கவும்",
   "Update your household registration details. The total will be recalculated from event prices.": "உங்கள் குடும்பப் பதிவு விவரங்களைப் புதுப்பிக்கவும். நிகழ்வின் விலை அடிப்படையில் மொத்தம் மீண்டும் கணக்கிடப்படும்.",

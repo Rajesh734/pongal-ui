@@ -155,7 +155,7 @@ export function registrationCsv(event, rows) {
   const header = [
     'Event', 'Registration ID', 'Household contact', 'Email', 'Mobile', 'WhatsApp',
     'Attendee', 'Age group', 'Volunteer roles', 'Registration status', 'Payment status',
-    'Amount due (USD)', 'Payer name', 'Zelle reference', 'Suggestions / Feedback for Pongal 2027',
+    'Amount paid (USD)', 'Amount due (USD)', 'Payer name', 'Zelle reference', 'Suggestions / Feedback for Pongal 2027',
     'Performance', 'Participants', 'Duration minutes', 'Compere introduction',
   ];
   // Like the UI, registration-level cells appear on the first attendee row only; later rows leave them blank.
@@ -173,6 +173,7 @@ export function registrationCsv(event, rows) {
       attendee?.volunteerRoles.join('; ') ?? '',
       first(row.registration.status),
       first(row.payment?.status),
+      first((row.balance.confirmedPaymentsCents / 100).toFixed(2)),
       first((row.balance.amountDueCents / 100).toFixed(2)),
       first(row.payment?.payerName),
       first(row.payment?.zelleReference),

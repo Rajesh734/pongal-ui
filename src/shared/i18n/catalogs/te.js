@@ -620,6 +620,8 @@ export default {
   "Edit registration details": "నమోదు వివరాలను సవరించండి",
   "Confirmed payments: {amount}": "నిర్ధారించిన చెల్లింపులు: {amount}",
   "Remaining balance: {amount}": "మిగిలిన బ్యాలెన్స్: {amount}",
+  "Paid: {amount}": "చెల్లించినది: {amount}",
+  "Due: {amount}": "బాకీ: {amount}",
   "Refund pending with the organizers: {amount}": "నిర్వాహకులతో పెండింగ్‌లో ఉన్న వాపసు: {amount}",
   "Submit additional payment details": "అదనపు చెల్లింపు వివరాలను సమర్పించండి",
   "Update your household registration details. The total will be recalculated from event prices.": "మీ కుటుంబ నమోదు వివరాలను నవీకరించండి. కార్యక్రమ ధరల ఆధారంగా మొత్తం మళ్లీ లెక్కించబడుతుంది.",

@@ -23,7 +23,7 @@ The organizer dashboard SHALL provide separate pages for registrations, payment 
 
 #### Scenario: Organizer reads attendees grouped by household
 - **WHEN** an organizer views the Registrations or Volunteers table
-- **THEN** each household appears once, with its contact name and email together in a single Household cell spanning its attendee rows, and on Registrations the performances, amount, and payment status also appear once per household
+- **THEN** each household appears once, with its contact name, email, and mobile number together in a single Household cell spanning its attendee rows, and on Registrations the performances, total, confirmed-paid amount, amount due, and payment status also appear once per household
 
 #### Scenario: Organizer reviews tables on a desktop
 - **WHEN** an organizer views an admin table on a wide screen
@@ -58,7 +58,7 @@ An authorized organizer SHALL be able to export the selected event's registratio
 
 #### Scenario: Organizer exports registrations
 - **WHEN** an organizer exports the Pongal event roster
-- **THEN** the CSV contains each attendee's name and age band, household contact details, registration status, payment status, and amount due
+- **THEN** the CSV contains each attendee's name and age band, household contact details, registration status, payment status, confirmed amount paid, and amount due
 
 #### Scenario: Export protects spreadsheet cells
 - **WHEN** an exported field begins with a spreadsheet formula character
@@ -67,7 +67,7 @@ An authorized organizer SHALL be able to export the selected event's registratio
 #### Scenario: File name, encoding and columns
 - **WHEN** an organizer exports `pongal-2027` registrations
 - **THEN** the download is named `pongal-2027-registrations.csv`, starts with a UTF-8 byte-order mark so Excel shows Tamil names correctly, uses CRLF line endings, and quotes every cell
-- **AND** the header row is: Event, Registration ID, Household contact, Email, Mobile, WhatsApp, Attendee, Age group, Volunteer roles, Registration status, Payment status, Amount due (USD), Payer name, Zelle reference, Performance, Participants, Duration minutes, Compere introduction
+- **AND** the header row is: Event, Registration ID, Household contact, Email, Mobile, WhatsApp, Attendee, Age group, Volunteer roles, Registration status, Payment status, Amount paid (USD), Amount due (USD), Payer name, Zelle reference, Performance, Participants, Duration minutes, Compere introduction
 
 #### Scenario: Status filter applies to the export
 - **WHEN** an organizer exports with the status filter set to `payment_pending`

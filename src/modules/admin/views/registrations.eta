@@ -37,6 +37,7 @@
               <td rowspan="<%= span %>" class="household-cell">
                 <strong><%= row.registration.contactName %></strong>
                 <span class="household-cell__email"><%= row.registration.contactEmail %></span>
+                <span class="household-cell__phone"><%= it.formatPhone(row.registration.contactMobileE164) %></span>
                 <% if (row.registration.suggestions) { %><span class="household-cell__suggestions"><strong><%= it.t('Suggestions / Feedback for Pongal 2027') %>:</strong> <%= row.registration.suggestions %></span><% } %>
               </td>
 <% } %>
@@ -44,7 +45,11 @@
               <td><%= attendee ? it.ageGroupLabels[attendee.ageBand] ?? attendee.ageBand : '' %></td>
 <% if (index === 0) { %>
               <td rowspan="<%= span %>"><%= row.performances.map((performance) => performance.title + ' (' + it.t('{n} min', { n: performance.durationMinutes }) + ')').join('; ') || it.t('None') %></td>
-              <td rowspan="<%= span %>">$<%= (row.registration.totalCents / 100).toFixed(2) %></td>
+              <td rowspan="<%= span %>">
+                <span><%= it.t('Total: {amount}', { amount: '$' + (row.registration.totalCents / 100).toFixed(2) }) %></span>
+                <span class="household-cell__detail"><%= it.t('Paid: {amount}', { amount: '$' + (row.balance.confirmedPaymentsCents / 100).toFixed(2) }) %></span>
+                <span class="household-cell__detail"><%= it.t('Due: {amount}', { amount: '$' + (row.balance.amountDueCents / 100).toFixed(2) }) %></span>
+              </td>
               <td rowspan="<%= span %>"><%= row.payment?.status === 'confirmed' ? it.t('Confirmed') : row.payment?.status === 'pending' || !row.payment ? it.t('Pending') : row.payment.status %></td>
               <td rowspan="<%= span %>">
 <% if (row.registration.status === 'cancelled') { %>

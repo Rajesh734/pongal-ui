@@ -620,6 +620,8 @@ export default {
   "Edit registration details": "രജിസ്ട്രേഷൻ വിശദാംശങ്ങൾ എഡിറ്റ് ചെയ്യുക",
   "Confirmed payments: {amount}": "സ്ഥിരീകരിച്ച പണമടയ്ക്കലുകൾ: {amount}",
   "Remaining balance: {amount}": "ബാക്കി തുക: {amount}",
+  "Paid: {amount}": "അടച്ച തുക: {amount}",
+  "Due: {amount}": "ബാക്കി: {amount}",
   "Refund pending with the organizers: {amount}": "സംഘാടകരുടെ കൈയിൽ തീർപ്പാകാത്ത റീഫണ്ട്: {amount}",
   "Submit additional payment details": "അധിക പണമടയ്ക്കൽ വിശദാംശങ്ങൾ സമർപ്പിക്കുക",
   "Update your household registration details. The total will be recalculated from event prices.": "നിങ്ങളുടെ കുടുംബ രജിസ്ട്രേഷൻ വിശദാംശങ്ങൾ അപ്ഡേറ്റ് ചെയ്യുക. പരിപാടിയുടെ നിരക്കുകൾക്കനുസരിച്ച് ആകെ തുക വീണ്ടും കണക്കാക്കും.",

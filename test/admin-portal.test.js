@@ -644,7 +644,7 @@ describe('organizer portal reports', () => {
   });
 
   it('exports one UTF-8 CSV row per attendee and neutralizes spreadsheet formulas', async () => {
-    await setup();
+    const { created } = await setup();
     const response = await app.inject({
       url: '/admin/registrations.csv?event=pongal-2027&status=payment_pending',
       headers: adminHeaders(),
@@ -658,11 +658,25 @@ describe('organizer portal reports', () => {
     expect(response.body).toContain('"603-123-4567"');
     expect(response.body).not.toContain('Registration total');
     expect(response.body).toContain('"Age group"');
+    expect(response.body).toContain('"Amount paid (USD)"');
+    expect(response.body).toContain('"0.00"');
     expect(response.body).toContain('"Suggestions / Feedback for Pongal 2027"');
     expect(response.body).toContain('Please keep the venue comfortable and affordable.');
     expect(response.body).toContain('"11+"');
     expect(response.body).not.toContain('11_plus');
     expect(response.body.split('\r\n')).toHaveLength(3);
+
+    const confirmed = await app.inject({
+      method: 'POST',
+      url: `/admin/payments/${created.registration.id}/confirm?event=pongal-2027`,
+      ...adminForm(await app.inject({ url: '/admin/payments?event=pongal-2027', headers: adminHeaders() })),
+    });
+    expect(confirmed.statusCode).toBe(303);
+    const registrationsPage = await app.inject({ url: '/admin/registrations?event=pongal-2027', headers: adminHeaders() });
+    expect(registrationsPage.body).toContain('603-123-4567');
+    expect(registrationsPage.body).toContain('Paid: $35.00');
+    const paidCsv = await app.inject({ url: '/admin/registrations.csv?event=pongal-2027', headers: adminHeaders() });
+    expect(paidCsv.body).toContain('"35.00"');
   });
 
   it('confirms Zelle payment and issues one encrypted, reusable QR pass', async () => {

@@ -620,6 +620,8 @@ export default {
   "Edit registration details": "ನೋಂದಣಿ ವಿವರಗಳನ್ನು ಸಂಪಾದಿಸಿ",
   "Confirmed payments: {amount}": "ದೃಢಪಡಿಸಿದ ಪಾವತಿಗಳು: {amount}",
   "Remaining balance: {amount}": "ಉಳಿದ ಬಾಕಿ: {amount}",
+  "Paid: {amount}": "ಪಾವತಿಸಲಾಗಿದೆ: {amount}",
+  "Due: {amount}": "ಬಾಕಿ: {amount}",
   "Refund pending with the organizers: {amount}": "ಸಂಘಟಕರಲ್ಲಿ ಬಾಕಿ ಇರುವ ಮರುಪಾವತಿ: {amount}",
   "Submit additional payment details": "ಹೆಚ್ಚುವರಿ ಪಾವತಿ ವಿವರಗಳನ್ನು ಸಲ್ಲಿಸಿ",
   "Update your household registration details. The total will be recalculated from event prices.": "ನಿಮ್ಮ ಕುಟುಂಬ ನೋಂದಣಿ ವಿವರಗಳನ್ನು ನವೀಕರಿಸಿ. ಕಾರ್ಯಕ್ರಮದ ಬೆಲೆಗಳ ಆಧಾರದ ಮೇಲೆ ಮೊತ್ತವನ್ನು ಮರುಲೆಕ್ಕಿಸಲಾಗುತ್ತದೆ.",
