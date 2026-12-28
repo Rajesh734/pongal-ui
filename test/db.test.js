@@ -120,6 +120,11 @@ describe('migrations', () => {
         (registration_id, amount_cents, status, payer_name, zelle_reference, confirmed_by, confirmed_at)
       values (${registration.rows[0].id}, 3500, 'confirmed', 'Legacy Household', 'initial-payment', 'organizer@example.com', now())
     `);
+    await database.db.execute(sql`
+      insert into registration_refunds
+        (registration_id, amount_cents, completed_by, completed_at, notification_status)
+      values (${registration.rows[0].id}, 500, 'organizer@example.com', now(), 'failed')
+    `);
 
     await database.migrate();
 
@@ -150,6 +155,15 @@ describe('migrations', () => {
       zelle_reference: 'initial-payment',
       confirmed_by: 'organizer@example.com',
     }]);
+    const legacyRefund = await database.db.execute(sql`
+      select zelle_destination, zelle_reference from registration_refunds
+      where registration_id = ${registration.rows[0].id}
+    `);
+    expect(legacyRefund.rows).toEqual([{ zelle_destination: null, zelle_reference: null }]);
+    await database.db.execute(sql`
+      update events set cancelled_by = 'organizer@example.com', cancelled_at = now()
+      where id = ${event.rows[0].id}
+    `);
 
     await database.db.execute(sql`
       insert into registration_payments

@@ -14,30 +14,49 @@
         </select>
         <button class="button" type="submit"><%= it.t('Filter') %></button>
       </form>
+<% if (!it.event?.cancelledAt) { %>
+      <section class="admin-cancellation" aria-labelledby="event-cancellation-heading">
+        <h2 id="event-cancellation-heading"><%= it.t('Event cancellation') %></h2>
+        <p><%= it.t('Cancelling the event closes registration and entry passes, then makes every confirmed payment available for an individual full refund. This action cannot be undone.') %></p>
+        <form method="post" action="/admin/refunds/cancel-event?event=<%= it.event.slug %>">
+          <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+          <label class="choice"><input type="checkbox" name="confirmCancellation" value="yes" required> <span><%= it.t('I confirm that {event} is cancelled.', { event: it.event.name }) %></span></label>
+          <button class="button primary" type="submit"><%= it.t('Cancel event for refunds') %></button>
+        </form>
+      </section>
+<% } else { %>
+      <p class="notice" role="status"><%= it.t('{event} is cancelled.', { event: it.event.name }) %> <%= it.t('Registration and entry passes are closed.') %></p>
+<% } %>
       <h2><%= it.t('Refunds due') %></h2>
 <% if (!it.refundsDue.length) { %>
       <p class="muted"><%= it.t('No refunds are currently due.') %></p>
 <% } else { %>
-      <div class="table-scroll table-stack">
-        <table>
-          <thead><tr><th><%= it.t('Household') %></th><th><%= it.t('Registration total') %></th><th><%= it.t('Confirmed payments') %></th><th><%= it.t('Refund due') %></th><th><%= it.t('Action') %></th></tr></thead>
-          <tbody>
-<% it.refundsDue.forEach((row) => { %>
-            <tr>
-              <td data-label="<%= it.t('Household') %>"><%= row.registration.contactName %> (<%= row.registration.contactEmail %>)</td>
-              <td data-label="<%= it.t('Registration total') %>">$<%= (row.registration.totalCents / 100).toFixed(2) %></td>
-              <td data-label="<%= it.t('Confirmed payments') %>">$<%= (row.balance.confirmedPaymentsCents / 100).toFixed(2) %></td>
-              <td data-label="<%= it.t('Refund due') %>">$<%= (row.balance.refundDueCents / 100).toFixed(2) %></td>
-              <td data-label="<%= it.t('Action') %>">
-                <form method="post" action="/admin/refunds/<%= row.registration.id %>/complete?event=<%= it.event.slug %>">
-                  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-                  <button class="button" type="submit"><%= it.t('Mark refund complete') %></button>
-                </form>
-              </td>
-            </tr>
+      <div class="admin-refund-list">
+<% it.refundsDue.forEach((row) => { const values = it.refundValues[row.registration.id] ?? {}; %>
+        <article class="admin-refund form-card">
+          <h3><%= row.registration.contactName %></h3>
+          <p><%= row.registration.contactEmail %> · <%= it.formatPhone(row.registration.contactMobileE164) %></p>
+          <dl class="registration-history__facts">
+            <div><dt><%= it.t('Registration total') %></dt><dd>$<%= (row.registration.totalCents / 100).toFixed(2) %></dd></div>
+            <div><dt><%= it.t('Confirmed payments') %></dt><dd>$<%= (row.balance.confirmedPaymentsCents / 100).toFixed(2) %></dd></div>
+            <div><dt><%= it.t('Refund due') %></dt><dd><strong>$<%= (row.balance.refundDueCents / 100).toFixed(2) %></strong></dd></div>
+          </dl>
+          <form method="post" action="/admin/refunds/<%= row.registration.id %>/complete?event=<%= it.event.slug %>">
+            <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+            <input type="hidden" name="refundAmountCents" value="<%= row.balance.refundDueCents %>">
+            <fieldset class="field">
+              <label for="zelle-destination-<%= row.registration.id %>"><%= it.t('Zelle phone number or email') %> <span class="required-marker" aria-hidden="true">*</span></label>
+              <input id="zelle-destination-<%= row.registration.id %>" name="zelleDestination" type="text" required maxlength="254" autocomplete="off" value="<%= values.zelleDestination ?? '' %>">
+            </fieldset>
+            <fieldset class="field">
+              <label for="zelle-reference-<%= row.registration.id %>"><%= it.t('Zelle confirmation or payment reference') %> <span class="required-marker" aria-hidden="true">*</span></label>
+              <input id="zelle-reference-<%= row.registration.id %>" name="zelleReference" type="text" required maxlength="150" autocomplete="off" value="<%= values.zelleReference ?? '' %>">
+            </fieldset>
+            <p class="muted"><%= it.t('Refund the full amount shown above. Partial refunds are not supported.') %></p>
+            <button class="button primary" type="submit"><%= it.t('Record full refund and notify household') %></button>
+          </form>
+        </article>
 <% }) %>
-          </tbody>
-        </table>
       </div>
 <% } %>
       <h2><%= it.t('Refund email notifications') %></h2>

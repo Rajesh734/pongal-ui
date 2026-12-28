@@ -92,19 +92,38 @@ export function registrationConfirmedEmail({ eventName, name, link, qrPng, t = f
   return { subject: t('{event} payment confirmed', { event: eventName }), ...message };
 }
 
-export function registrationRefundEmail({ eventName, name, amountCents, link, t = format }) {
+export function registrationRefundEmail({
+  eventName,
+  name,
+  amountCents,
+  zelleDestination,
+  zelleReference,
+  link,
+  t = format,
+}) {
   const amount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amountCents / 100);
+  const paragraphs = [t('Thank you for your support.')];
+  if (zelleDestination) {
+    paragraphs.push(t('Eastcoast Tamil Community has refunded {amount} for {event} via Zelle to {destination}.', {
+      amount,
+      event: eventName,
+      destination: zelleDestination,
+    }));
+  } else {
+    paragraphs.push(t('The organizers have completed the refund for your {event} registration.', { event: eventName }));
+    paragraphs.push(t('Refund amount: {amount}', { amount }));
+  }
+  if (zelleReference) {
+    paragraphs.push(t('Zelle confirmation or payment reference: {reference}', { reference: zelleReference }));
+  }
   const message = brandedEmail({
     t,
     greeting: t('Hello, {name},', { name }),
-    paragraphs: [
-      t('The organizers have completed the refund for your {event} registration.', { event: eventName }),
-      t('Refund amount: {amount}', { amount }),
-    ],
+    paragraphs,
     highlight: t('Your {amount} refund for {event} has been processed.', { amount, event: eventName }),
     link,
     linkText: t('View your registration'),
-    note: t('Contact the organizers if you need help.'),
+    note: t('We appreciate your support and understanding.'),
   });
   return { subject: t('{event} refund processed', { event: eventName }), ...message };
 }
@@ -233,8 +252,16 @@ export function createMailer(config, { transport, now = () => Date.now(), logger
       const qrPng = passToken ? await QRCode.toBuffer(passToken, { errorCorrectionLevel: 'M', margin: 2, scale: 8 }) : undefined;
       return send(to, registrationConfirmedEmail({ eventName, name, link, qrPng, t }), 'Registration-confirmed');
     },
-    sendRefundEmail: ({ to, eventName, name, amountCents, link, t }) =>
-      send(to, registrationRefundEmail({ eventName, name, amountCents, link, t }), 'Registration-refund'),
+    sendRefundEmail: ({ to, eventName, name, amountCents, zelleDestination, zelleReference, link, t }) =>
+      send(to, registrationRefundEmail({
+        eventName,
+        name,
+        amountCents,
+        zelleDestination,
+        zelleReference,
+        link,
+        t,
+      }), 'Registration-refund'),
     sendRegistrationReviewNotificationEmail: ({ eventName, contactName, contactEmail, totalCents, reviewUrl, suggestions, payerName, paymentReference }) =>
       send(
         config.REGISTRATION_NOTIFICATION_EMAIL ?? config.SMTP_USER,

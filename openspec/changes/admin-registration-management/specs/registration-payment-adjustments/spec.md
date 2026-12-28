@@ -24,6 +24,30 @@ The system SHALL show the current registration total, confirmed payments, and ei
 - **WHEN** its payment summary is displayed
 - **THEN** the remaining refundable amount is $15.00 and no completed refund is counted twice
 
+### Requirement: Cancelled event refunds confirmed payments in full
+An authorized organizer SHALL be able to cancel an event irreversibly for refunds. After cancellation, registration and entry passes are closed, amount due is zero, and each household's refund due is its confirmed payments minus completed refunds. The organizer MUST record the full calculated refund with a valid Zelle phone/email destination and confirmation/reference before it is marked complete; partial refunds MUST be rejected.
+
+#### Scenario: Organizer cancels the event
+- **WHEN** an authorized organizer confirms event cancellation
+- **THEN** the cancellation actor and time are recorded, new registration and pass use are closed, and every household with confirmed payments not yet refunded appears in the refund queue
+
+#### Scenario: Organizer records an individual full refund
+- **GIVEN** a household has $60.00 in confirmed payments and the event is cancelled
+- **WHEN** the organizer enters the Zelle phone/email destination and confirmation/reference and submits the refund
+- **THEN** the system records one $60.00 refund with organizer, destination, reference, and time, removes it from the pending queue, and sends the household a refund email
+
+#### Scenario: Partial refund is attempted
+- **WHEN** an organizer attempts to record less than the full current refund due
+- **THEN** the system rejects the submission and no refund record or email is created
+
+#### Scenario: Refund destination is invalid
+- **WHEN** an organizer enters neither a valid email address nor a valid phone number as the Zelle destination
+- **THEN** the system shows a validation error and records no refund
+
+#### Scenario: Cancelled-event refund email thanks the household
+- **WHEN** a successful cancelled-event refund email is rendered
+- **THEN** it thanks the household for its support, names the Eastcoast Tamil Community, amount, event, Zelle phone/email destination, and confirmation/reference, and appreciates the household's support and understanding
+
 ### Requirement: Families report supplemental payments for organizer confirmation
 A household with a remaining balance SHALL be able to report a supplemental Zelle payment. A reported payment MUST remain pending until an organizer verifies and confirms it.
 

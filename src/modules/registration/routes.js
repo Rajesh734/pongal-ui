@@ -76,7 +76,7 @@ export async function registrationRoutes(app, { db, config, mailer = null, now =
 
   async function currentEvent() {
     const [event] = await db.select().from(events).where(eq(events.slug, 'pongal-2027'));
-    return event?.configSnapshot?.registration && event.registrationDeadlineDate ? event : null;
+    return event?.configSnapshot?.registration && event.registrationDeadlineDate && !event.cancelledAt ? event : null;
   }
 
   async function notifyOrganizer(event, registration, paymentDetails = {}) {

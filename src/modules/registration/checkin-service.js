@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { inTransaction, writeHistory } from '../../db/history.js';
 import {
   checkInPermissions,
+  events,
   households,
   registrationAttendees,
   registrationCheckIns,
@@ -65,6 +66,8 @@ async function passState(db, eventId, token) {
   ));
   if (!registration) return { status: 'invalid' };
   if (registration.eventId !== eventId) return { status: 'wrong_event' };
+  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  if (event?.cancelledAt) return { status: 'invalid' };
   if (registration.status !== 'confirmed') return { status: 'payment_pending' };
   const balance = await registrationBalance(db, registration);
   if (balance.amountDueCents > 0) return { status: 'payment_pending' };
@@ -140,6 +143,8 @@ export async function searchCheckInCandidates(db, { eventId, operatorHouseholdId
 export function recordCheckInByRegistration(db, { eventId, operatorHouseholdId, registrationId, adminActor, now = new Date() }) {
   return inTransaction(db, async (tx) => {
     await assertPermission(tx, eventId, operatorHouseholdId);
+    const [event] = await tx.select().from(events).where(eq(events.id, eventId));
+    if (event?.cancelledAt) return { status: 'invalid' };
     const [registration] = await tx.select().from(registrations).where(and(
       eq(registrations.id, registrationId),
       eq(registrations.eventId, eventId),
@@ -183,6 +188,8 @@ export function recordCheckIn(db, { eventId, operatorHouseholdId, token, adminAc
       isNull(checkInPermissions.revokedAt),
     ));
     if (!permission) throw new CheckInAccessError('Your check-in access has been revoked.');
+    const [event] = await tx.select().from(events).where(eq(events.id, eventId));
+    if (event?.cancelledAt) return { status: 'invalid' };
 
     const [pass] = await tx.select().from(registrationPasses).where(and(
       eq(registrationPasses.tokenHash, hash),

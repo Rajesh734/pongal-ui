@@ -43,3 +43,10 @@
 - [x] 7.1 Run focused registration, admin, payment, CSV, and check-in tests plus `openspec validate admin-registration-management --type change --strict`; resolve failures and verify all scenarios are covered.
 - [x] 7.2 Run `npm test` and `npm run test:browser`; verify the integrated guest, account, organizer, payment-adjustment, refund, CSV, and QR flows.
 - [ ] 7.3 Deploy the migration and application to non-production; verify one-time editing, additional payment confirmation, refund email retry, both CSV downloads, optional WhatsApp consent, and the updated QR attendee list before production rollout.
+
+## 8. Event cancellation refunds
+
+- [x] 8.1 Add event cancellation attribution, close public registration and pass/edit eligibility, and calculate confirmed payments minus completed refunds as the full refund due for each paid household.
+- [x] 8.2 Extend refund records with a Zelle phone/email destination and confirmation/payment reference while preserving legacy rows; add the additive migration and migration-safety tests.
+- [x] 8.3 Add a guarded irreversible cancellation action and individual refund forms to the organizer refund page; validate the Zelle destination and require the full calculated refund.
+- [x] 8.4 Send a localized appreciation email containing the amount, event, Zelle destination, and confirmation/reference; verify retry behavior and cancellation-safe QR/public flows.

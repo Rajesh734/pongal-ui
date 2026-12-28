@@ -7,12 +7,16 @@
       <p><%= it.t('With joy and gratitude, we warmly invite you to celebrate Thai Pongal, the festival of harvest, togetherness and tradition.') %></p>
       <p><%= it.t('The same golden season is celebrated across India: Thai Pongal in Tamil Nadu, Bhogi and Makar Sankranti in the Telugu states, and Makara Sankranti in Karnataka and Kerala. Whatever you call it, come celebrate with us!') %></p>
       <p><%= it.t('Register once for your household and add the family members who will attend.') %></p>
+<% if (it.eventCancelled) { %>
+      <p class="notice" role="status"><%= it.t('{event} is cancelled. Confirmed households will receive refund notices after their Zelle refunds are completed.', { event: it.event.name }) %></p>
+<% } else { %>
       <a class="button primary" href="/register"><%= it.t('Register your household') %></a>
       <div class="registration-deadline <%= it.registrationClosed ? 'registration-deadline--closed' : '' %>" role="status">
         <span class="registration-deadline__label"><%= it.t(it.registrationClosed ? 'Registration closed on' : 'Registration closes on') %></span>
         <strong class="registration-deadline__date"><%= it.registrationDeadlineLabel %></strong>
         <span><%= it.t(it.registrationClosed ? 'Online registration is closed.' : 'Registration remains open through this date and closes at midnight afterward.') %></span>
       </div>
+<% } %>
 
       <aside class="venue-feedback-card" aria-labelledby="venue-feedback-heading">
         <h2 id="venue-feedback-heading"><%= it.t('Venue Update & Community Feedback') %></h2>
@@ -20,7 +24,9 @@
         <p><%= it.t('We will select the 2027 venue based directly on our total number of registrations and your input, ensuring the space is comfortable, convenient, and reasonably priced for all families.') %></p>
         <ul>
           <li><strong><a href="/feedback"><%= it.t('Share Your Suggestions:') %></a></strong> <%= it.t("You are welcome to share your suggestions and feedback from last year's celebration to help us learn and plan better for Pongal 2027.") %></li>
+<% if (!it.eventCancelled) { %>
           <li><strong><%= it.t('Register Early:') %></strong> <%= it.t('Please register your household by {date}, so we can finalize the best venue for our community.', { date: it.registrationDeadlineLabel }) %></li>
+<% } %>
         </ul>
       </aside>
 

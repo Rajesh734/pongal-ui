@@ -15,6 +15,7 @@ import { eq } from 'drizzle-orm';
 import { buildRegistrationSchema, validateRegistration } from '../src/shared/registration-schema.js';
 import {
   calculateRegistrationBalance,
+  cancelEventForRefunds,
   confirmRegistrationPayment,
   completeRegistrationRefund,
   createRegistration,
@@ -88,6 +89,15 @@ describe('registration service', () => {
       amountDueCents: 0,
       refundDueCents: 0,
     });
+
+    expect(calculateRegistrationBalance(6000, [
+      { status: 'confirmed', amountCents: 6000 },
+    ], [], true)).toEqual({
+      confirmedPaymentsCents: 6000,
+      completedRefundsCents: 0,
+      amountDueCents: 0,
+      refundDueCents: 6000,
+    });
   });
 
   it('records one completed refund with organizer history and retryable notification state', async () => {
@@ -111,6 +121,8 @@ describe('registration service', () => {
       eventId: event.id,
       registrationId: created.registration.id,
       adminEmail: 'organizer@example.com',
+      zelleDestination: 'priya@example.com',
+      zelleReference: 'ZELLE-REFUND-1',
       now: completedAt,
     });
     expect(completed.refund).toMatchObject({
@@ -118,6 +130,8 @@ describe('registration service', () => {
       amountCents: 2500,
       completedBy: 'organizer@example.com',
       completedAt,
+      zelleDestination: 'priya@example.com',
+      zelleReference: 'ZELLE-REFUND-1',
       notificationStatus: 'pending',
     });
     const history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, completed.refund.id));
@@ -157,8 +171,60 @@ describe('registration service', () => {
       eventId: event.id,
       registrationId: created.registration.id,
       adminEmail: 'organizer@example.com',
+      zelleDestination: 'priya@example.com',
+      zelleReference: 'ZELLE-DUPLICATE',
       now: new Date(now.getTime() + 4000),
     })).rejects.toThrow('There is no refund currently due for this registration.');
+  });
+
+  it('cancels an event and refunds the full confirmed payment with Zelle transfer details', async () => {
+    const { database, event, schema } = await setup();
+    const { data } = validateRegistration(schema, validForm({
+      attendees: [{ name: 'Priya', ageBand: '11_plus', willingToVolunteer: false, volunteerRoles: [] }],
+    }));
+    const created = await createRegistration(database.db, { event, data, now });
+    await confirmRegistrationPayment(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+      qrEncryptionKey: Buffer.alloc(32, 43).toString('base64'),
+      now,
+    });
+
+    const cancelled = await cancelEventForRefunds(database.db, {
+      eventId: event.id,
+      adminEmail: 'organizer@example.com',
+      now,
+    });
+    expect(cancelled.cancelledBy).toBe('organizer@example.com');
+    expect(cancelled.cancelledAt).toEqual(now);
+
+    expect(() => completeRegistrationRefund(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+      zelleDestination: 'not-a-zelle-id',
+      zelleReference: 'ZELLE-INVALID',
+      now,
+    })).toThrow('Enter the Zelle email address or phone number used for the refund.');
+
+    const completed = await completeRegistrationRefund(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+      zelleDestination: '+16031234567',
+      zelleReference: 'ZELLE-CANCEL-1',
+      now: new Date(now.getTime() + 1000),
+    });
+    expect(completed.balance.refundDueCents).toBe(3500);
+    expect(completed.refund).toMatchObject({
+      amountCents: 3500,
+      zelleDestination: '+16031234567',
+      zelleReference: 'ZELLE-CANCEL-1',
+    });
+
+    const history = await database.db.select().from(changeHistory).where(eq(changeHistory.entityId, event.id));
+    expect(history.at(-1)).toMatchObject({ entityType: 'event', action: 'update', actor: 'organizer@example.com' });
   });
 
   it('creates a guest registration with pending payment and secure access', async () => {

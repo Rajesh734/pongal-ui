@@ -74,6 +74,8 @@ export const events = pgTable(
     registrationDeadlineDate: date('registration_deadline_date'),
     culturalEditDeadlineDate: date('cultural_edit_deadline_date'),
     culturalEditsDisabled: boolean('cultural_edits_disabled').notNull().default(false),
+    cancelledBy: text('cancelled_by'),
+    cancelledAt: tstz('cancelled_at'),
     configSnapshot: jsonb('config_snapshot').notNull(),
     configHash: text('config_hash').notNull(),
     createdAt: tstz('created_at').notNull().defaultNow(),
@@ -82,6 +84,10 @@ export const events = pgTable(
   (t) => [
     check('events_slug_check', sql`${t.slug} ~ '^[a-z0-9-]+$'`),
     check('events_survey_window_check', sql`${t.surveyClosesAt} > ${t.surveyOpensAt}`),
+    check(
+      'events_cancellation_attribution_check',
+      sql`(${t.cancelledAt} is null and ${t.cancelledBy} is null) or (${t.cancelledAt} is not null and char_length(trim(${t.cancelledBy})) between 1 and 254)`,
+    ),
   ],
 );
 
@@ -372,6 +378,8 @@ export const registrationRefunds = pgTable(
       .notNull()
       .references(() => registrations.id),
     amountCents: integer('amount_cents').notNull(),
+    zelleDestination: text('zelle_destination'),
+    zelleReference: text('zelle_reference'),
     completedBy: text('completed_by').notNull(),
     completedAt: tstz('completed_at').notNull(),
     notificationStatus: text('notification_status').notNull().default('pending'),
@@ -380,6 +388,8 @@ export const registrationRefunds = pgTable(
   },
   (t) => [
     check('registration_refunds_amount_check', sql`${t.amountCents} > 0`),
+    check('registration_refunds_zelle_destination_check', sql`${t.zelleDestination} is null or char_length(trim(${t.zelleDestination})) between 3 and 254`),
+    check('registration_refunds_zelle_reference_check', sql`${t.zelleReference} is null or char_length(trim(${t.zelleReference})) between 1 and 150`),
     check('registration_refunds_notification_status_check', sql`${t.notificationStatus} in ('pending','sent','failed')`),
     check(
       'registration_refunds_notification_sent_at_check',

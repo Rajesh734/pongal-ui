@@ -27,3 +27,7 @@ The system SHALL issue exactly one entry pass per registration after an organize
 #### Scenario: Registration is cancelled
 - **WHEN** a household registration is cancelled
 - **THEN** its pass is not shown and cannot be used for entry
+
+#### Scenario: Event is cancelled
+- **WHEN** an organizer cancels the event for refunds
+- **THEN** existing household passes are hidden and every preview, manual, or QR check-in confirmation rejects them as invalid

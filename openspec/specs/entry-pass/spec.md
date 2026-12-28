@@ -32,6 +32,10 @@ The system SHALL issue exactly one entry pass per registration after an organize
 - **WHEN** a household registration is cancelled
 - **THEN** its pass is not shown and cannot be used for entry
 
+#### Scenario: Event is cancelled
+- **WHEN** an organizer cancels the event for refunds
+- **THEN** existing household passes are hidden and every preview, manual, or QR check-in confirmation rejects them as invalid
+
 ### Requirement: Opaque pass content
 The QR code SHALL encode only a random token of 32 bytes (URL-safe base64, 43 characters). It MUST NOT contain names, emails or other personal data.
 

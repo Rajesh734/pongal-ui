@@ -45,7 +45,9 @@ Compute `net paid = confirmed payment amounts - completed refund amounts`. Compu
 
 ### D4. Record completed refunds separately and send email after commit
 
-Add `registration_refunds` with registration, amount, completion actor/time, and notification state. The pending refund queue is derived from the current overpayment; marking it complete inserts one refund record and history snapshot transactionally. Send the email after the database commit. If delivery fails or is unavailable, retain the refund, record failed notification state, show the organizer an error, and allow retry without inserting a second refund.
+Add `registration_refunds` with registration, amount, Zelle destination, Zelle confirmation/reference, completion actor/time, and notification state. The pending refund queue is derived from current overpayment. For a cancelled event, the effective total is zero, so each household's refund due is its confirmed payments minus completed refunds. Marking a refund complete records the full remaining amount and transfer details transactionally; the organizer cannot submit a partial refund. Send the email after the database commit. If delivery fails or is unavailable, retain the refund, record failed notification state, show the organizer an error, and allow retry without inserting a second refund.
+
+Event cancellation is stored on `events` with actor and timestamp. It is irreversible, closes registration/editing/pass eligibility, and does not mark confirmed payments as void or physically delete registration data.
 
 - **Alternative: mark a refund complete only after email succeeds** — rejected because refund execution occurs outside the application; email delivery must not undo the organizer's record of a completed transfer.
 - **Alternative: infer refunds from a registration's changed total** — rejected because it cannot distinguish a refund that was issued from one still owed.

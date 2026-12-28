@@ -38,6 +38,10 @@ const DYNAMIC_KEYS = [
   'This registration is not awaiting payment.',
   'Payment amount no longer matches the registration total.',
   'Payment status changed. Reload the payment queue.',
+  'Enter the Zelle email address or phone number used for the refund.',
+  'Enter a Zelle confirmation or payment reference up to 150 characters.',
+  'The refund amount no longer matches the amount due. Reload the refund queue.',
+  'This event is no longer available.',
   'Registration status changed. Reload the payment queue.',
   "You don't have permission to check in attendees.",
   'Your check-in access has been revoked.',
@@ -429,6 +433,8 @@ describe('localized survey, emails and organizer pages', () => {
         eventName: 'Pongal 2027',
         name: 'Priya',
         amountCents: 3500,
+        zelleDestination: 'priya@example.com',
+        zelleReference: 'ZELLE-REFUND-1',
         link: 'https://example.org/r',
         t: translate,
       });
@@ -436,6 +442,14 @@ describe('localized survey, emails and organizer pages', () => {
       expect(email.text).toContain(translate('Your {amount} refund for {event} has been processed.', {
         amount: '$35.00',
         event: 'Pongal 2027',
+      }));
+      expect(email.text).toContain(translate('Eastcoast Tamil Community has refunded {amount} for {event} via Zelle to {destination}.', {
+        amount: '$35.00',
+        event: 'Pongal 2027',
+        destination: 'priya@example.com',
+      }));
+      expect(email.text).toContain(translate('Zelle confirmation or payment reference: {reference}', {
+        reference: 'ZELLE-REFUND-1',
       }));
     }
   });

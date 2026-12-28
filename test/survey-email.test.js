@@ -201,7 +201,14 @@ describe('registration access email', () => {
       verificationEmail({ link: 'https://example.org/verify' }),
       registrationAccessEmail({ eventName: 'Pongal 2027', name: 'Priya', link: 'https://example.org/access' }),
       registrationConfirmedEmail({ eventName: 'Pongal 2027', name: 'Priya', link: 'https://example.org/registration' }),
-      registrationRefundEmail({ eventName: 'Pongal 2027', name: 'Priya', amountCents: 3500, link: 'https://example.org/registration' }),
+      registrationRefundEmail({
+        eventName: 'Pongal 2027',
+        name: 'Priya',
+        amountCents: 3500,
+        zelleDestination: 'priya@example.com',
+        zelleReference: 'ZELLE-REFUND-1',
+        link: 'https://example.org/registration',
+      }),
       registrationReviewNotificationEmail({
         eventName: 'Pongal 2027',
         contactName: 'Priya',
@@ -225,20 +232,27 @@ describe('registration access email', () => {
       eventName: 'Pongal 2027',
       name: 'Priya',
       amountCents: 3500,
+      zelleDestination: 'priya@example.com',
+      zelleReference: 'ZELLE-REFUND-1',
       link,
     });
     expect(message.subject).toBe('Pongal 2027 refund processed');
-    expect(message.text).toContain('Your $35.00 refund for Pongal 2027 has been processed.');
+    expect(message.text).toContain('Thank you for your support.');
+    expect(message.text).toContain('Eastcoast Tamil Community has refunded $35.00 for Pongal 2027 via Zelle to priya@example.com.');
+    expect(message.text).toContain('Zelle confirmation or payment reference: ZELLE-REFUND-1');
+    expect(message.text).toContain('We appreciate your support and understanding.');
 
     await expect(mailer.sendRefundEmail({
       to: 'priya@example.com',
       eventName: 'Pongal 2027',
       name: 'Priya',
       amountCents: 3500,
+      zelleDestination: 'priya@example.com',
+      zelleReference: 'ZELLE-REFUND-1',
       link,
     })).resolves.toBe(true);
     expect(transport.sent[0].to).toBe('priya@example.com');
-    expect(transport.sent[0].text).toContain('Your $35.00 refund for Pongal 2027 has been processed.');
+    expect(transport.sent[0].text).toContain('Eastcoast Tamil Community has refunded $35.00 for Pongal 2027 via Zelle to priya@example.com.');
   });
 
   it('sends organizer alerts for new registrations and reported payments', async () => {

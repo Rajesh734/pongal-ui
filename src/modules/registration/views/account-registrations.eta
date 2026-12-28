@@ -11,7 +11,10 @@
 <% it.rows.forEach((row) => { %>
       <article class="registration-history">
         <h2 class="registration-history__title"><%= row.event.name %></h2>
-<% if (row.registration.editEnabled && row.registration.status !== 'cancelled') { %>
+<% if (row.event.cancelledAt) { %>
+        <p class="notice" role="status"><%= it.t('{event} is cancelled. Confirmed payments are being refunded by Zelle.', { event: row.event.name }) %></p>
+<% } %>
+<% if (!row.event.cancelledAt && row.registration.editEnabled && row.registration.status !== 'cancelled') { %>
         <p class="notice registration-edit-guidance" role="status"><%= it.t('Your organizer-enabled registration edit is available for one successful save.') %></p>
         <p><a class="button" href="/account/registrations/<%= row.registration.id %>/edit"><%= it.t('Edit registration details') %></a></p>
 <% } else if (row.registration.status !== 'cancelled') { %>

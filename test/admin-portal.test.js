@@ -271,7 +271,10 @@ describe('organizer portal reports', () => {
     const completed = await app.inject({
       method: 'POST',
       url: `/admin/refunds/${created.registration.id}/complete?event=${event.slug}`,
-      ...adminForm(queue),
+      ...adminForm(queue, {
+        zelleDestination: 'priya@example.com',
+        zelleReference: 'ZELLE-REFUND-1',
+      }),
     });
     expect(completed.statusCode).toBe(303);
     expect(completed.headers.location).toBe(`/admin/refunds?event=${event.slug}&refund=email-failed`);
@@ -280,12 +283,16 @@ describe('organizer portal reports', () => {
       to: 'priya@example.com',
       amountCents: 2500,
       eventName: event.name,
+      zelleDestination: 'priya@example.com',
+      zelleReference: 'ZELLE-REFUND-1',
     });
     let [refund] = await database.db.select().from(registrationRefunds)
       .where(eq(registrationRefunds.registrationId, created.registration.id));
     expect(refund).toMatchObject({
       amountCents: 2500,
       completedBy: 'organizer@example.com',
+      zelleDestination: 'priya@example.com',
+      zelleReference: 'ZELLE-REFUND-1',
       notificationStatus: 'failed',
       notificationSentAt: null,
     });
@@ -315,10 +322,89 @@ describe('organizer portal reports', () => {
     const duplicate = await app.inject({
       method: 'POST',
       url: `/admin/refunds/${created.registration.id}/complete?event=${event.slug}`,
-      ...adminForm(retryPage),
+      ...adminForm(retryPage, {
+        zelleDestination: 'priya@example.com',
+        zelleReference: 'ZELLE-DUPLICATE',
+      }),
     });
     expect(duplicate.statusCode).toBe(409);
     expect(await database.db.select().from(registrationRefunds)).toHaveLength(1);
+  });
+
+  it('cancels an event and refunds each fully paid household with Zelle transfer details', async () => {
+    const { event, created } = await setup();
+    await confirmRegistrationPayment(database.db, {
+      eventId: event.id,
+      registrationId: created.registration.id,
+      adminEmail: 'organizer@example.com',
+      qrEncryptionKey: QR_KEY,
+    });
+
+    const beforeCancellation = await app.inject({ url: `/admin/refunds?event=${event.slug}`, headers: adminHeaders() });
+    expect(beforeCancellation.body).toContain('Cancel event for refunds');
+    expect(beforeCancellation.body).not.toContain('name="zelleDestination"');
+
+    const cancelled = await app.inject({
+      method: 'POST',
+      url: `/admin/refunds/cancel-event?event=${event.slug}`,
+      ...adminForm(beforeCancellation, { confirmCancellation: 'yes' }),
+    });
+    expect(cancelled.statusCode).toBe(303);
+    expect(cancelled.headers.location).toBe(`/admin/refunds?event=${event.slug}&cancelled=1`);
+
+    const queue = await app.inject({ url: cancelled.headers.location, headers: adminHeaders() });
+    expect(queue.body).toContain('Pongal 2027 is cancelled.');
+    expect(queue.body).toContain('603-123-4567');
+    expect(queue.body).toContain('$35.00');
+    expect(queue.body).toContain('name="zelleDestination"');
+    expect(queue.body).toContain('name="zelleReference"');
+
+    const partial = await app.inject({
+      method: 'POST',
+      url: `/admin/refunds/${created.registration.id}/complete?event=${event.slug}`,
+      ...adminForm(queue, {
+        refundAmountCents: '1000',
+        zelleDestination: '6031234567',
+        zelleReference: 'ZELLE-PARTIAL',
+      }),
+    });
+    expect(partial.statusCode).toBe(409);
+    expect(partial.body).toContain('The refund amount no longer matches the amount due. Reload the refund queue.');
+    expect(await database.db.select().from(registrationRefunds)).toHaveLength(0);
+
+    const refunded = await app.inject({
+      method: 'POST',
+      url: `/admin/refunds/${created.registration.id}/complete?event=${event.slug}`,
+      ...adminForm(queue, {
+        refundAmountCents: '3500',
+        zelleDestination: '6031234567',
+        zelleReference: 'ZELLE-CANCEL-1',
+      }),
+    });
+    expect(refunded.statusCode).toBe(303);
+    expect(refundEmails.at(-1)).toMatchObject({
+      amountCents: 3500,
+      zelleDestination: '6031234567',
+      zelleReference: 'ZELLE-CANCEL-1',
+    });
+
+    const [refund] = await database.db.select().from(registrationRefunds)
+      .where(eq(registrationRefunds.registrationId, created.registration.id));
+    expect(refund).toMatchObject({
+      amountCents: 3500,
+      zelleDestination: '6031234567',
+      zelleReference: 'ZELLE-CANCEL-1',
+    });
+    const [storedEvent] = await database.db.select().from(events).where(eq(events.id, event.id));
+    expect(storedEvent.cancelledBy).toBe('organizer@example.com');
+    expect(storedEvent.cancelledAt).toBeInstanceOf(Date);
+    expect((await app.inject('/register')).statusCode).toBe(404);
+    const home = await app.inject('/');
+    expect(home.body).toContain('Pongal 2027 is cancelled.');
+    expect(home.body).not.toContain('Register your household</a>');
+    expect(home.body).not.toContain('Register Early:');
+    const guestStatus = await app.inject(`/register/access/${created.accessToken}`);
+    expect(guestStatus.body).not.toContain('class="entry-pass"');
   });
 
   it('restricts feedback submissions to organizers and displays submitted venue and ticket preferences', async () => {

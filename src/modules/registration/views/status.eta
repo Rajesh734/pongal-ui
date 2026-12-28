@@ -1,13 +1,16 @@
 <% layout('../../survey/views/layout', { title: it.title }) %>
     <section class="card">
       <h1><%= it.title %></h1>
+    <% if (it.event.cancelledAt) { %>
+      <p class="notice" role="status"><%= it.t('{event} is cancelled. Confirmed payments are being refunded by Zelle.', { event: it.event.name }) %></p>
+    <% } %>
       <p class="notice"><%= it.registration.status === 'payment_pending' ? it.t('Your registration is saved. Payment is pending.') : it.t('Your registration details are up to date.') %></p>
     <% if (it.registrationEmailStatus === 'sent') { %>
       <p class="notice registration-email-notice" role="status"><%= it.t('We sent your registration details to {email}. If you do not see the message in your inbox, please check your spam or junk folder.', { email: it.household.email }) %></p>
     <% } else if (it.registrationEmailStatus === 'not-sent') { %>
       <p class="notice registration-email-notice" role="status"><%= it.t('We could not send the registration email. Your registration details are available on this page.') %></p>
     <% } %>
-    <% if (it.registration.editEnabled && it.registration.status !== 'cancelled') { %>
+    <% if (!it.event.cancelledAt && it.registration.editEnabled && it.registration.status !== 'cancelled') { %>
       <p class="notice registration-edit-guidance" role="status"><%= it.t('Your organizer-enabled registration edit is available for one successful save.') %></p>
       <p><a class="button" href="/register/edit/<%= it.requestToken %>"><%= it.t('Edit registration details') %></a></p>
     <% } else { %>

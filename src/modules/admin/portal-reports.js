@@ -3,6 +3,7 @@ import { inTransaction, writeHistory } from '../../db/history.js';
 import { normalizeEmail } from '../../db/repos/households.js';
 import {
   checkInPermissions,
+  events,
   householdAuth,
   households,
   registrationAttendees,
@@ -33,7 +34,10 @@ export class CulturalProgramError extends Error {
 export async function listPortalRegistrations(db, { eventId, status = 'all' }) {
   const filters = [eq(registrations.eventId, eventId), isNull(registrations.deletedAt)];
   if (status !== 'all') filters.push(eq(registrations.status, status));
-  const rows = await db.select().from(registrations).where(and(...filters)).orderBy(desc(registrations.createdAt));
+  const [[event], rows] = await Promise.all([
+    db.select().from(events).where(eq(events.id, eventId)),
+    db.select().from(registrations).where(and(...filters)).orderBy(desc(registrations.createdAt)),
+  ]);
 
   return Promise.all(rows.map(async (registration) => {
     const [[household], payments, refunds, attendees, performances] = await Promise.all([
@@ -62,7 +66,12 @@ export async function listPortalRegistrations(db, { eventId, status = 'all' }) {
       payment,
       payments,
       refunds,
-      balance: calculateRegistrationBalance(registration.totalCents, payments, refunds),
+      balance: calculateRegistrationBalance(
+        registration.totalCents,
+        payments,
+        refunds,
+        Boolean(event?.cancelledAt),
+      ),
       performances,
       attendees: attendees.map((attendee) => ({ ...attendee, volunteerRoles: rolesByAttendee.get(attendee.id) ?? [] })),
     };

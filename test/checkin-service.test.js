@@ -7,6 +7,7 @@ import { seedEvents } from '../src/db/seed-events.js';
 import { checkInPermissions, changeHistory, events, households, registrationAttendees, registrationCheckIns, registrationPasses, registrations } from '../src/db/schema/index.js';
 import { createOrLinkGoogleHousehold } from '../src/modules/auth/service.js';
 import {
+  cancelEventForRefunds,
   confirmRegistrationPayment,
   createRegistration,
   declarePaymentSent,
@@ -132,6 +133,26 @@ describe('check-in service', () => {
     });
     await expect(previewCheckIn(database.db, { eventId: event.id, operatorHouseholdId: household.id, token }))
       .resolves.toMatchObject({ status: 'payment_pending' });
+  });
+
+  it('rejects an existing pass after the event is cancelled', async () => {
+    const { database, event, household, token } = await setup();
+    await cancelEventForRefunds(database.db, {
+      eventId: event.id,
+      adminEmail: 'organizer@example.com',
+      now,
+    });
+    await expect(previewCheckIn(database.db, {
+      eventId: event.id,
+      operatorHouseholdId: household.id,
+      token,
+    })).resolves.toEqual({ status: 'invalid' });
+    await expect(recordCheckIn(database.db, {
+      eventId: event.id,
+      operatorHouseholdId: household.id,
+      token,
+      now,
+    })).resolves.toEqual({ status: 'invalid' });
   });
 
   it('denies a volunteer account without a check-in grant', async () => {

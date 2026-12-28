@@ -52,7 +52,7 @@
               </td>
               <td rowspan="<%= span %>"><%= row.payment?.status === 'confirmed' ? it.t('Confirmed') : row.payment?.status === 'pending' || !row.payment ? it.t('Pending') : row.payment.status %></td>
               <td rowspan="<%= span %>">
-<% if (row.registration.status === 'cancelled') { %>
+<% if (row.registration.status === 'cancelled' || it.event.cancelledAt) { %>
                 <%= it.t('Unavailable') %>
 <% } else if (row.registration.editEnabled) { %>
                 <%= it.t('Editing enabled') %>

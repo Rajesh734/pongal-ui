@@ -55,8 +55,26 @@ export class RegistrationEditError extends Error {
   }
 }
 
+export function cancelEventForRefunds(db, { eventId, adminEmail, now = new Date() }) {
+  return inTransaction(db, async (tx) => {
+    const [event] = await tx.select().from(events).where(eq(events.id, eventId)).for('update');
+    if (!event) throw new RegistrationRefundError('This event is no longer available.');
+    if (event.cancelledAt) return event;
+    const [cancelled] = await tx.update(events).set({
+      cancelledBy: adminEmail,
+      cancelledAt: now,
+      culturalEditsDisabled: true,
+      updatedAt: now,
+    }).where(eq(events.id, eventId)).returning();
+    await writeHistory(tx, 'event', cancelled.id, 'update', cancelled, adminEmail);
+    return cancelled;
+  });
+}
+
 export function enableRegistrationEdit(db, { eventId, registrationId, adminEmail, now = new Date() }) {
   return inTransaction(db, async (tx) => {
+    const [event] = await tx.select().from(events).where(eq(events.id, eventId));
+    if (event?.cancelledAt) throw new RegistrationEditError('This event has been cancelled. Registration editing is unavailable.');
     const [existing] = await tx
       .select()
       .from(registrations)
@@ -240,7 +258,8 @@ export async function findRegistrationByAccessToken(db, rawToken, now = new Date
     .from(registrations)
     .where(and(eq(registrations.id, accessToken.registrationId), isNull(registrations.deletedAt)));
   if (!registration) return null;
-  const [[household], attendees, performances, payments, refunds, volunteerRoles, [pass]] = await Promise.all([
+  const [[event], [household], attendees, performances, payments, refunds, volunteerRoles, [pass]] = await Promise.all([
+    db.select().from(events).where(eq(events.id, registration.eventId)),
     db.select().from(households).where(eq(households.id, registration.householdId)),
     db.select().from(registrationAttendees).where(and(
       eq(registrationAttendees.registrationId, registration.id),
@@ -263,7 +282,12 @@ export async function findRegistrationByAccessToken(db, rawToken, now = new Date
     roles.push(role.roleCode);
     rolesByAttendee.set(role.attendeeId, roles);
   }
-  const balance = calculateRegistrationBalance(registration.totalCents, payments, refunds);
+  const balance = calculateRegistrationBalance(
+    registration.totalCents,
+    payments,
+    refunds,
+    Boolean(event?.cancelledAt),
+  );
   const payment = selectCurrentPayment(payments);
   return {
     registration,
@@ -274,7 +298,7 @@ export async function findRegistrationByAccessToken(db, rawToken, now = new Date
     payments,
     refunds,
     balance,
-    entryPass: registration.status === 'confirmed' && balance.amountDueCents === 0 && pass
+    entryPass: !event?.cancelledAt && registration.status === 'confirmed' && balance.amountDueCents === 0 && pass
       ? revealProtectedPass(pass, qrEncryptionKey)
       : null,
   };
@@ -315,7 +339,12 @@ export async function listHouseholdRegistrations(db, householdId, qrEncryptionKe
       roles.push(roleCode);
       rolesByAttendee.set(attendeeId, roles);
     }
-    const balance = calculateRegistrationBalance(registration.totalCents, payments, refunds);
+    const balance = calculateRegistrationBalance(
+      registration.totalCents,
+      payments,
+      refunds,
+      Boolean(event.cancelledAt),
+    );
     const payment = selectCurrentPayment(payments);
     return {
       registration,
@@ -329,7 +358,7 @@ export async function listHouseholdRegistrations(db, householdId, qrEncryptionKe
         volunteerRoles: rolesByAttendee.get(attendee.id) ?? [],
       })),
       performances,
-      entryPass: registration.status === 'confirmed' && balance.amountDueCents === 0 && pass
+      entryPass: !event.cancelledAt && registration.status === 'confirmed' && balance.amountDueCents === 0 && pass
         ? revealProtectedPass(pass, qrEncryptionKey)
         : null,
     };
@@ -340,38 +369,79 @@ function selectCurrentPayment(payments) {
   return payments.find((payment) => payment.status === 'pending') ?? payments.at(-1) ?? null;
 }
 
-export function calculateRegistrationBalance(totalCents, payments = [], refunds = []) {
+export function calculateRegistrationBalance(totalCents, payments = [], refunds = [], eventCancelled = false) {
   const confirmedPaymentsCents = payments
     .filter((payment) => payment.status === 'confirmed')
     .reduce((sum, payment) => sum + payment.amountCents, 0);
   const completedRefundsCents = refunds.reduce((sum, refund) => sum + refund.amountCents, 0);
+  const netPaidCents = confirmedPaymentsCents - completedRefundsCents;
   return {
     confirmedPaymentsCents,
     completedRefundsCents,
-    amountDueCents: Math.max(totalCents - confirmedPaymentsCents + completedRefundsCents, 0),
-    refundDueCents: Math.max(confirmedPaymentsCents - completedRefundsCents - totalCents, 0),
+    amountDueCents: eventCancelled ? 0 : Math.max(totalCents - netPaidCents, 0),
+    refundDueCents: eventCancelled ? Math.max(netPaidCents, 0) : Math.max(netPaidCents - totalCents, 0),
   };
 }
 
-export function completeRegistrationRefund(db, { eventId, registrationId, adminEmail, now = new Date() }) {
+function validateZelleRefund({ zelleDestination, zelleReference }) {
+  const destination = typeof zelleDestination === 'string' ? zelleDestination.trim() : '';
+  const reference = typeof zelleReference === 'string' ? zelleReference.trim() : '';
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destination) && destination.length <= 254;
+  const digits = destination.replace(/\D/g, '');
+  const phone = /^[+\d().\s-]+$/.test(destination)
+    && (digits.length === 10 || (destination.startsWith('+') && digits.length >= 8 && digits.length <= 15));
+  if (!email && !phone) {
+    throw new RegistrationRefundError('Enter the Zelle email address or phone number used for the refund.');
+  }
+  if (!reference || reference.length > 150) {
+    throw new RegistrationRefundError('Enter a Zelle confirmation or payment reference up to 150 characters.');
+  }
+  return {
+    zelleDestination: email ? destination.toLowerCase() : destination.startsWith('+') ? `+${digits}` : digits,
+    zelleReference: reference,
+  };
+}
+
+export function completeRegistrationRefund(db, {
+  eventId,
+  registrationId,
+  adminEmail,
+  zelleDestination,
+  zelleReference,
+  expectedAmountCents,
+  now = new Date(),
+}) {
+  const refundDetails = validateZelleRefund({ zelleDestination, zelleReference });
   return inTransaction(db, async (tx) => {
+    const [event] = await tx.select().from(events).where(eq(events.id, eventId));
     const [registration] = await tx.select().from(registrations).where(and(
       eq(registrations.id, registrationId),
       eq(registrations.eventId, eventId),
       isNull(registrations.deletedAt),
-      ne(registrations.status, 'cancelled'),
     )).for('update');
-    if (!registration) throw new RegistrationRefundError('This registration is no longer available.');
+    if (!event || !registration) throw new RegistrationRefundError('This registration is no longer available.');
     const [payments, refunds] = await Promise.all([
       tx.select().from(registrationPayments).where(eq(registrationPayments.registrationId, registration.id)),
       tx.select().from(registrationRefunds).where(eq(registrationRefunds.registrationId, registration.id)),
     ]);
-    const balance = calculateRegistrationBalance(registration.totalCents, payments, refunds);
+    const balance = calculateRegistrationBalance(
+      registration.totalCents,
+      payments,
+      refunds,
+      Boolean(event.cancelledAt),
+    );
     if (balance.refundDueCents <= 0) throw new RegistrationRefundError('There is no refund currently due for this registration.');
+    if (expectedAmountCents != null) {
+      const submittedAmountCents = Number(expectedAmountCents);
+      if (!Number.isSafeInteger(submittedAmountCents) || submittedAmountCents !== balance.refundDueCents) {
+        throw new RegistrationRefundError('The refund amount no longer matches the amount due. Reload the refund queue.');
+      }
+    }
 
     const [refund] = await tx.insert(registrationRefunds).values({
       registrationId: registration.id,
       amountCents: balance.refundDueCents,
+      ...refundDetails,
       completedBy: adminEmail,
       completedAt: now,
       notificationStatus: 'pending',
@@ -384,7 +454,12 @@ export function completeRegistrationRefund(db, { eventId, registrationId, adminE
         registration,
         payments,
         refunds: [...refunds, refund],
-        balance: calculateRegistrationBalance(registration.totalCents, payments, [...refunds, refund]),
+        balance: calculateRegistrationBalance(
+          registration.totalCents,
+          payments,
+          [...refunds, refund],
+          Boolean(event.cancelledAt),
+        ),
       },
     }, adminEmail);
     return { registration, refund, balance };
@@ -446,7 +521,7 @@ export function updateRegistration(db, {
       .from(registrations)
       .where(and(...filters));
     if (!existing) throw new RegistrationEditError('This registration link is no longer valid.');
-    if (existing.status === 'cancelled') throw new RegistrationEditError('This registration is no longer available.');
+    if (existing.status === 'cancelled' || event.cancelledAt) throw new RegistrationEditError('This registration is no longer available.');
     if (!existing.editEnabled) {
       throw new RegistrationEditError('Registration editing is not enabled for this family. Contact the organizers if you need help.');
     }
@@ -624,7 +699,10 @@ export function updateCulturalPerformances(db, { registrationId, performances, n
       .select()
       .from(registrations)
       .where(and(eq(registrations.id, registrationId), isNull(registrations.deletedAt)));
-    if (!registration || registration.status === 'cancelled') {
+    const [event] = registration
+      ? await tx.select().from(events).where(eq(events.id, registration.eventId))
+      : [];
+    if (!registration || registration.status === 'cancelled' || event?.cancelledAt) {
       throw new RegistrationEditError('This registration is no longer available.');
     }
 
@@ -689,6 +767,8 @@ export function declarePaymentSent(db, { registrationId, payerName, zelleReferen
       ne(registrations.status, 'cancelled'),
     ));
     if (!registration) return null;
+    const [event] = await tx.select().from(events).where(eq(events.id, registration.eventId));
+    if (event?.cancelledAt) throw new PaymentDeclarationError('This event has been cancelled. No additional payment is needed.');
     const [payments, refunds] = await Promise.all([
       tx.select().from(registrationPayments)
         .where(eq(registrationPayments.registrationId, registrationId))
@@ -740,9 +820,10 @@ export function declarePaymentSent(db, { registrationId, payerName, zelleReferen
 
 export function confirmRegistrationPayment(db, { eventId, registrationId, adminEmail, qrEncryptionKey, now = new Date() }) {
   return inTransaction(db, async (tx) => {
+    const [event] = await tx.select().from(events).where(eq(events.id, eventId));
     const [registration] = await tx.select().from(registrations).where(and(eq(registrations.id, registrationId), eq(registrations.eventId, eventId)));
-    if (!registration || registration.deletedAt) throw new RegistrationEditError('This registration is no longer available.');
-    if (registration.status === 'cancelled') throw new RegistrationEditError('This registration is no longer available.');
+    if (!registration || registration.deletedAt || !event) throw new RegistrationEditError('This registration is no longer available.');
+    if (event.cancelledAt || registration.status === 'cancelled') throw new RegistrationEditError('This event has been cancelled. Payments can no longer be confirmed.');
     const [payments, refunds] = await Promise.all([
       tx.select().from(registrationPayments)
         .where(eq(registrationPayments.registrationId, registrationId))

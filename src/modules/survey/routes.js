@@ -193,13 +193,15 @@ export async function surveyRoutes(app, { db, config, now = () => new Date(), fe
     const event = candidates.find((candidate) => candidate.slug === 'pongal-2027' && candidate.configSnapshot?.registration);
     if (!event) return reply.callNotFound();
     const venue = event.configSnapshot.venue;
-    const registrationClosed = now() >= registrationDeadlineCloseAt(event.registrationDeadlineDate, event.timezone);
+    const registrationClosed = Boolean(event.cancelledAt)
+      || now() >= registrationDeadlineCloseAt(event.registrationDeadlineDate, event.timezone);
     return reply.view(`${VIEWS}/home.eta`, {
       title: request.t('Home'),
       event,
       venue,
       googleMapsUrl: venue?.address ? googleMapsSearchUrl(venue.address) : null,
       registrationClosed,
+      eventCancelled: Boolean(event.cancelledAt),
       registrationDeadlineLabel: formatRegistrationDeadline(event.registrationDeadlineDate, request.locale),
     });
   });

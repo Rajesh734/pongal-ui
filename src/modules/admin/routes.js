@@ -23,6 +23,7 @@ import {
   volunteerRows,
 } from './portal-reports.js';
 import {
+  cancelEventForRefunds,
   completeRegistrationRefund,
   confirmRegistrationPayment,
   enableRegistrationEdit,
@@ -425,21 +426,24 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
     message = null,
     messageIsError = false,
     statusCode = 200,
+    refundValues = {},
   } = {}) {
     const rows = event ? await listPortalRegistrations(db, { eventId: event.id, status: 'all' }) : [];
     const refundsDue = rows.filter((row) => row.balance.refundDueCents > 0);
     const notificationRetries = rows.flatMap((row) => row.refunds
       .filter((refund) => refund.notificationStatus !== 'sent')
       .map((refund) => ({ ...row, refund })));
-    const queryMessage = request.query.refund === 'completed'
-      ? request.t('Refund recorded and email sent.')
-      : request.query.refund === 'email-failed'
-        ? request.t('Refund recorded, but the email could not be sent. Try sending it again.')
-        : request.query.email === 'sent'
-          ? request.t('Refund email sent.')
-          : request.query.email === 'failed'
-            ? request.t('Refund email could not be sent. Try again.')
-            : null;
+    const queryMessage = request.query.cancelled === '1'
+      ? request.t('{event} is cancelled. Fully paid registrations are now listed for refund.', { event: event?.name ?? 'Event' })
+      : request.query.refund === 'completed'
+        ? request.t('Refund recorded and email sent.')
+        : request.query.refund === 'email-failed'
+          ? request.t('Refund recorded, but the email could not be sent. Try sending it again.')
+          : request.query.email === 'sent'
+            ? request.t('Refund email sent.')
+            : request.query.email === 'failed'
+              ? request.t('Refund email could not be sent. Try again.')
+              : null;
     return reply.code(statusCode).view('modules/admin/views/refunds.eta', {
       title: request.t('Refunds'),
       adminEmail: request.adminEmail,
@@ -447,6 +451,8 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
       event,
       refundsDue,
       notificationRetries,
+      refundValues,
+      formatPhone,
       message: message ?? queryMessage,
       messageIsError: messageIsError || request.query.refund === 'email-failed' || request.query.email === 'failed',
       csrfToken: issueCsrfToken(request, reply, config),
@@ -462,6 +468,8 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
           eventName: event.name,
           name: registration.contactName,
           amountCents: refund.amountCents,
+          zelleDestination: refund.zelleDestination,
+          zelleReference: refund.zelleReference,
           link: new URL('/account/registrations', config.APP_BASE_URL).toString(),
           t: (key, vars) => request.t(key, vars),
         }));
@@ -486,6 +494,26 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
     return renderRefundPage(request, reply, events, event);
   });
 
+  app.post('/refunds/cancel-event', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send();
+    if (request.body?.confirmCancellation !== 'yes') {
+      return renderRefundPage(request, reply, events, event, {
+        message: request.t('Confirm that the event is cancelled before enabling full-payment refunds.'),
+        messageIsError: true,
+        statusCode: 400,
+      });
+    }
+    await cancelEventForRefunds(db, {
+      eventId: event.id,
+      adminEmail: request.adminEmail,
+      now: now(),
+    });
+    return reply.redirect(`/admin/refunds?event=${encodeURIComponent(event.slug)}&cancelled=1`, 303);
+  });
+
   app.post('/refunds/:registrationId/complete', async (request, reply) => {
     if (!db) return reply.code(404).send();
     const events = registrationEvents(await listEvents(db));
@@ -496,6 +524,9 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
         eventId: event.id,
         registrationId: request.params.registrationId,
         adminEmail: request.adminEmail,
+        zelleDestination: request.body?.zelleDestination,
+        zelleReference: request.body?.zelleReference,
+        expectedAmountCents: request.body?.refundAmountCents,
         now: now(),
       });
       const sent = await sendRefundNotification(request, event, registration, refund);
@@ -506,6 +537,12 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
         message: request.t(error.message),
         messageIsError: true,
         statusCode: 409,
+        refundValues: {
+          [request.params.registrationId]: {
+            zelleDestination: request.body?.zelleDestination ?? '',
+            zelleReference: request.body?.zelleReference ?? '',
+          },
+        },
       });
     }
   });

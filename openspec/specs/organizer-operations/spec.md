@@ -100,6 +100,22 @@ An authorized organizer SHALL be able to export the selected event's registratio
 - **WHEN** a user without organizer authentication requests the registration CSV
 - **THEN** the system denies access and returns no registration data
 
+### Requirement: Organizer cancels an event and records individual refunds
+An authorized organizer SHALL be able to access a refund page that requires explicit confirmation before irreversibly cancelling an event. Once cancelled, the page SHALL show each household's contact, confirmed amount paid, full refund due, and a form for the Zelle phone/email and confirmation/reference. Submission SHALL record exactly the full calculated amount and send the household an appreciation refund email.
+
+#### Scenario: Organizer opens the cancellation refund page
+- **WHEN** an authorized organizer opens the Refunds page before event cancellation
+- **THEN** the page explains the irreversible effect and requires an explicit confirmation before cancellation
+
+#### Scenario: Organizer records a household refund
+- **GIVEN** the event is cancelled and Priya has a confirmed payment remaining to refund
+- **WHEN** the organizer enters a valid Zelle phone/email and confirmation/reference
+- **THEN** Priya's full refund due is recorded, her row leaves the pending refund queue, and an email is sent with the transfer details
+
+#### Scenario: Non-organizer attempts cancellation or refund
+- **WHEN** a visitor without organizer access requests the refund page or submits cancellation/refund actions
+- **THEN** access is denied and no event or refund data is changed
+
 ### Requirement: Pending-payment review
 An authorized organizer SHALL be able to review registrations awaiting payment verification and mark a payment confirmed only after checking the receiving account. The system MUST record the organizer and confirmation time.
 
