@@ -299,15 +299,20 @@ describe('organizer portal reports', () => {
 
     const retryPage = await app.inject({ url: completed.headers.location, headers: adminHeaders() });
     expect(retryPage.body).toContain('Refund recorded, but the email could not be sent. Try sending it again.');
-    expect(retryPage.body).toContain('Retry refund email');
+    expect(retryPage.body).toContain('Completed refunds');
+    expect(retryPage.body).toContain(`name="refundIds" value="${refund.id}"`);
+    expect(retryPage.body).toContain('Failed');
+    expect(retryPage.body).toContain('priya@example.com');
+    expect(retryPage.body).toContain('ZELLE-REFUND-1');
+    expect(retryPage.body).toContain('Resend selected emails');
     refundEmailResult = true;
     const retried = await app.inject({
       method: 'POST',
-      url: `/admin/refunds/${refund.id}/retry-email?event=${event.slug}`,
-      ...adminForm(retryPage),
+      url: `/admin/refunds/resend-emails?event=${event.slug}`,
+      ...adminForm(retryPage, { refundIds: refund.id }),
     });
     expect(retried.statusCode).toBe(303);
-    expect(retried.headers.location).toBe(`/admin/refunds?event=${event.slug}&email=sent`);
+    expect(retried.headers.location).toBe(`/admin/refunds?event=${event.slug}&email=resent`);
     expect(refundEmails).toHaveLength(2);
     [refund] = await database.db.select().from(registrationRefunds)
       .where(eq(registrationRefunds.registrationId, created.registration.id));
@@ -317,6 +322,19 @@ describe('organizer portal reports', () => {
       notificationStatus: 'sent',
     });
     expect(refund.notificationSentAt).toBeTruthy();
+    expect(await database.db.select().from(registrationRefunds)).toHaveLength(1);
+    const completedReport = await app.inject({ url: `/admin/refunds?event=${event.slug}`, headers: adminHeaders() });
+    expect(completedReport.body).toContain('Completed refunds');
+    expect(completedReport.body).toContain('Sent');
+    expect(completedReport.body).toContain('ZELLE-REFUND-1');
+
+    const resentCompleted = await app.inject({
+      method: 'POST',
+      url: `/admin/refunds/resend-emails?event=${event.slug}`,
+      ...adminForm(completedReport, { refundIds: refund.id }),
+    });
+    expect(resentCompleted.statusCode).toBe(303);
+    expect(refundEmails).toHaveLength(3);
     expect(await database.db.select().from(registrationRefunds)).toHaveLength(1);
 
     const duplicate = await app.inject({

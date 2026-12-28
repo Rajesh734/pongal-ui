@@ -59,30 +59,38 @@
 <% }) %>
       </div>
 <% } %>
-      <h2><%= it.t('Refund email notifications') %></h2>
-<% if (!it.notificationRetries.length) { %>
-      <p class="muted"><%= it.t('No refund emails need attention.') %></p>
+      <h2><%= it.t('Completed refunds') %></h2>
+<% if (!it.completedRefunds.length) { %>
+      <p class="muted"><%= it.t('No refunds have been recorded yet.') %></p>
 <% } else { %>
-      <div class="table-scroll table-stack">
-        <table>
-          <thead><tr><th><%= it.t('Household') %></th><th><%= it.t('Refund amount') %></th><th><%= it.t('Email status') %></th><th><%= it.t('Action') %></th></tr></thead>
-          <tbody>
-<% it.notificationRetries.forEach((row) => { %>
-            <tr>
-              <td data-label="<%= it.t('Household') %>"><%= row.registration.contactName %> (<%= row.registration.contactEmail %>)</td>
-              <td data-label="<%= it.t('Refund amount') %>">$<%= (row.refund.amountCents / 100).toFixed(2) %></td>
-              <td data-label="<%= it.t('Email status') %>"><%= it.t(row.refund.notificationStatus === 'failed' ? 'Failed' : 'Pending') %></td>
-              <td data-label="<%= it.t('Action') %>">
-                <form method="post" action="/admin/refunds/<%= row.refund.id %>/retry-email?event=<%= it.event.slug %>">
-                  <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
-                  <button class="button" type="submit"><%= it.t('Retry refund email') %></button>
-                </form>
-              </td>
-            </tr>
+      <form method="post" action="/admin/refunds/resend-emails?event=<%= it.event.slug %>" class="admin-refund-report">
+        <input type="hidden" name="_csrf" value="<%= it.csrfToken %>">
+        <div class="table-scroll table-stack">
+          <table>
+            <thead><tr><th><%= it.t('Resend') %></th><th><%= it.t('Household') %></th><th><%= it.t('Refund amount') %></th><th><%= it.t('Zelle destination') %></th><th><%= it.t('Zelle reference') %></th><th><%= it.t('Refunded by') %></th><th><%= it.t('Refunded at') %></th><th><%= it.t('Email status') %></th></tr></thead>
+            <tbody>
+<% it.completedRefunds.forEach((row) => { %>
+              <tr>
+                <td data-label="<%= it.t('Resend') %>"><label class="choice"><input type="checkbox" name="refundIds" value="<%= row.refund.id %>"> <span class="visually-hidden"><%= it.t('Resend refund email to {name}', { name: row.registration.contactName }) %></span></label></td>
+                <td data-label="<%= it.t('Household') %>"><strong><%= row.registration.contactName %></strong><span class="household-cell__email"><%= row.registration.contactEmail %></span><span class="household-cell__phone"><%= it.formatPhone(row.registration.contactMobileE164) %></span></td>
+                <td data-label="<%= it.t('Refund amount') %>">$<%= (row.refund.amountCents / 100).toFixed(2) %></td>
+                <td data-label="<%= it.t('Zelle destination') %>"><%= row.refund.zelleDestination ?? it.t('Not recorded') %></td>
+                <td data-label="<%= it.t('Zelle reference') %>"><%= row.refund.zelleReference ?? it.t('Not recorded') %></td>
+                <td data-label="<%= it.t('Refunded by') %>"><%= row.refund.completedBy %></td>
+                <td data-label="<%= it.t('Refunded at') %>"><%= row.refund.completedAt.toISOString() %></td>
+                <td data-label="<%= it.t('Email status') %>">
+                  <strong><%= it.t(row.refund.notificationStatus === 'sent' ? 'Sent' : row.refund.notificationStatus === 'failed' ? 'Failed' : 'Pending') %></strong>
+<% if (row.refund.notificationSentAt) { %>
+                  <span class="household-cell__detail"><%= row.refund.notificationSentAt.toISOString() %></span>
+<% } %>
+                </td>
+              </tr>
 <% }) %>
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+        <button class="button primary" type="submit"><%= it.t('Resend selected emails') %></button>
+      </form>
 <% } %>
       <p class="muted"><%= it.t('Mark a refund complete only after you have sent the refund to the household.') %></p>
     </section>

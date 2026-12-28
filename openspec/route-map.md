@@ -51,7 +51,8 @@ Source of truth: `src/modules/*/routes.js`, `src/core/health.js`, `src/server.js
 | GET | `/admin/refunds` | Event cancellation and individual full-refund queue | organizer-operations, registration-payment-adjustments |
 | POST | `/admin/refunds/cancel-event` | Irreversibly cancel the selected event for full-payment refunds (`?event=`; confirmation required) | organizer-operations, registration-payment-adjustments, admin-access, csrf |
 | POST | `/admin/refunds/:registrationId/complete` | Record one household's full Zelle refund with destination and confirmation/reference | organizer-operations, registration-payment-adjustments, admin-access, csrf |
-| POST | `/admin/refunds/:refundId/retry-email` | Retry a failed refund notification without duplicating the refund | organizer-operations, registration-payment-adjustments, admin-access, csrf |
+| POST | `/admin/refunds/resend-emails` | Resend notifications for explicitly selected completed refunds without duplicating refunds | organizer-operations, registration-payment-adjustments, admin-access, csrf |
+| POST | `/admin/refunds/:refundId/retry-email` | Legacy single-refund retry for a failed notification without duplicating the refund | organizer-operations, registration-payment-adjustments, admin-access, csrf |
 | GET | `/admin/volunteers` | Volunteer roster | organizer-operations |
 | GET | `/admin/volunteers.csv` | Volunteer CSV export for the selected event and role filter (`?event=&role=`) | organizer-operations, admin-access |
 | GET | `/admin/check-in-access` | Who may scan passes | organizer-operations |

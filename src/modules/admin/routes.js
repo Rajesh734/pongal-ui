@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { ADMIN_ACCESS_DENIED, ADMIN_ACCESS_UNAVAILABLE, ADMIN_DEV_WARNING, ADMIN_DISABLED_WARNING, AdminAccessError, createAdminVerifier } from './auth.js';
 import { surveyState } from '../../core/survey-state.js';
 import { countActiveResponses, findEventBySlug, listEvents } from '../survey/repo.js';
@@ -430,36 +430,41 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
   } = {}) {
     const rows = event ? await listPortalRegistrations(db, { eventId: event.id, status: 'all' }) : [];
     const refundsDue = rows.filter((row) => row.balance.refundDueCents > 0);
-    const notificationRetries = rows.flatMap((row) => row.refunds
-      .filter((refund) => refund.notificationStatus !== 'sent')
-      .map((refund) => ({ ...row, refund })));
+    const completedRefunds = rows.flatMap((row) => row.refunds
+      .map((refund) => ({ ...row, refund })))
+      .sort((left, right) => right.refund.completedAt.getTime() - left.refund.completedAt.getTime());
     const queryMessage = request.query.cancelled === '1'
       ? request.t('{event} is cancelled. Fully paid registrations are now listed for refund.', { event: event?.name ?? 'Event' })
       : request.query.refund === 'completed'
         ? request.t('Refund recorded and email sent.')
         : request.query.refund === 'email-failed'
           ? request.t('Refund recorded, but the email could not be sent. Try sending it again.')
-          : request.query.email === 'sent'
-            ? request.t('Refund email sent.')
-            : request.query.email === 'failed'
-              ? request.t('Refund email could not be sent. Try again.')
-              : null;
+          : request.query.email === 'resent'
+            ? request.t('Selected refund emails were resent.')
+            : request.query.email === 'resent-failed'
+              ? request.t('Some selected refund emails could not be sent. Check the statuses below and try again.')
+              : request.query.email === 'sent'
+                ? request.t('Refund email sent.')
+                : request.query.email === 'failed'
+                  ? request.t('Refund email could not be sent. Try again.')
+                  : null;
     return reply.code(statusCode).view('modules/admin/views/refunds.eta', {
       title: request.t('Refunds'),
       adminEmail: request.adminEmail,
       events,
       event,
       refundsDue,
-      notificationRetries,
+      completedRefunds,
       refundValues,
       formatPhone,
       message: message ?? queryMessage,
-      messageIsError: messageIsError || request.query.refund === 'email-failed' || request.query.email === 'failed',
+      messageIsError: messageIsError || request.query.refund === 'email-failed'
+        || ['failed', 'resent-failed'].includes(request.query.email),
       csrfToken: issueCsrfToken(request, reply, config),
     });
   }
 
-  async function sendRefundNotification(request, event, registration, refund) {
+  async function sendRefundNotification(request, event, registration, refund, { resend = false } = {}) {
     let sent = false;
     if (mailer?.sendRefundEmail && config.APP_BASE_URL) {
       try {
@@ -482,6 +487,7 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
       refundId: refund.id,
       adminEmail: request.adminEmail,
       status: sent ? 'sent' : 'failed',
+      resend,
       now: now(),
     });
     return sent;
@@ -545,6 +551,43 @@ export async function adminRoutes(app, { config, db, jwks, mailer = null, now = 
         },
       });
     }
+  });
+
+  app.post('/refunds/resend-emails', async (request, reply) => {
+    if (!db) return reply.code(404).send();
+    const events = registrationEvents(await listEvents(db));
+    const event = selectEvent(events, request.query.event);
+    if (!event) return reply.code(404).send();
+    const refundIds = [...new Set([request.body?.refundIds].flat().filter(Boolean))];
+    const validRefundIds = refundIds.every((refundId) => typeof refundId === 'string'
+      && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(refundId));
+    if (!refundIds.length || !validRefundIds) {
+      return renderRefundPage(request, reply, events, event, {
+        message: request.t('Select at least one completed refund to resend its email.'),
+        messageIsError: true,
+        statusCode: 400,
+      });
+    }
+    const selectedRows = await db.select({ refund: registrationRefunds, registration: registrations })
+      .from(registrationRefunds)
+      .innerJoin(registrations, eq(registrations.id, registrationRefunds.registrationId))
+      .where(and(
+        eq(registrations.eventId, event.id),
+        inArray(registrationRefunds.id, refundIds),
+      ));
+    if (selectedRows.length !== refundIds.length) {
+      return renderRefundPage(request, reply, events, event, {
+        message: request.t('One or more selected refunds are no longer available. Reload the refund report.'),
+        messageIsError: true,
+        statusCode: 409,
+      });
+    }
+    let allSent = true;
+    for (const row of selectedRows) {
+      const sent = await sendRefundNotification(request, event, row.registration, row.refund, { resend: true });
+      allSent = sent && allSent;
+    }
+    return reply.redirect(`/admin/refunds?event=${encodeURIComponent(event.slug)}&email=${allSent ? 'resent' : 'resent-failed'}`, 303);
   });
 
   app.post('/refunds/:refundId/retry-email', async (request, reply) => {

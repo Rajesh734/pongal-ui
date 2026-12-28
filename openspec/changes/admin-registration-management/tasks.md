@@ -50,3 +50,4 @@
 - [x] 8.2 Extend refund records with a Zelle phone/email destination and confirmation/payment reference while preserving legacy rows; add the additive migration and migration-safety tests.
 - [x] 8.3 Add a guarded irreversible cancellation action and individual refund forms to the organizer refund page; validate the Zelle destination and require the full calculated refund.
 - [x] 8.4 Send a localized appreciation email containing the amount, event, Zelle destination, and confirmation/reference; verify retry behavior and cancellation-safe QR/public flows.
+- [x] 8.5 Show a completed-refund audit report with household, amount, Zelle transfer details, actor/time, and Sent/Failed/Pending status; add checkboxes to resend selected notifications without duplicating refund records.

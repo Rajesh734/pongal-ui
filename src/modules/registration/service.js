@@ -471,6 +471,7 @@ export function updateRefundNotificationStatus(db, {
   refundId,
   adminEmail,
   status,
+  resend = false,
   now = new Date(),
 }) {
   if (!['sent', 'failed'].includes(status)) throw new TypeError('Refund notification status must be sent or failed.');
@@ -483,17 +484,16 @@ export function updateRefundNotificationStatus(db, {
         eq(registrations.eventId, eventId),
       ));
     if (!existing) throw new RegistrationRefundError('Refund record is no longer available.');
-    if (existing.refund.notificationStatus === 'sent') return { refund: existing.refund, alreadySent: true };
+    if (existing.refund.notificationStatus === 'sent' && !resend) {
+      return { refund: existing.refund, alreadySent: true };
+    }
 
     const [refund] = await tx.update(registrationRefunds)
       .set({
         notificationStatus: status,
         notificationSentAt: status === 'sent' ? now : null,
       })
-      .where(and(
-        eq(registrationRefunds.id, refundId),
-        ne(registrationRefunds.notificationStatus, 'sent'),
-      ))
+      .where(eq(registrationRefunds.id, refundId))
       .returning();
     if (!refund) throw new RegistrationRefundError('Refund notification status changed. Reload the refund queue.');
     await writeHistory(tx, 'registration_refund', refund.id, 'update', refund, adminEmail);

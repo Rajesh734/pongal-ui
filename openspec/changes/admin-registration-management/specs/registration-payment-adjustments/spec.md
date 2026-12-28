@@ -91,3 +91,23 @@ The system MUST retain a completed refund if its email cannot be sent, report th
 - **GIVEN** a completed refund has a failed email delivery
 - **WHEN** an authorized organizer retries the notification and email succeeds
 - **THEN** the family receives the refund email and the refund amount and completion history remain unchanged
+
+### Requirement: Completed refunds remain reportable and selectively resendable
+The refund page SHALL retain and display every completed refund for the selected event, including household contact, paid amount, Zelle destination/reference, completion actor/time, email status, and last successful email time. An organizer MUST be able to select one or more completed refunds and explicitly resend their email notifications. Resending MUST NOT create another refund record or change the refunded amount.
+
+#### Scenario: Organizer reviews completed refunds
+- **WHEN** an authorized organizer opens the completed-refund report
+- **THEN** completed refunds remain visible whether email status is Pending, Sent, or Failed, with the household and transfer details for audit
+
+#### Scenario: Organizer resends a successful notification
+- **GIVEN** a completed refund's previous email status is Sent
+- **WHEN** the organizer selects that refund and confirms a resend
+- **THEN** another email is sent, the refund record remains singular, and the last successful notification time is updated
+
+#### Scenario: Organizer resends multiple notifications
+- **WHEN** an authorized organizer selects multiple completed refunds and submits the resend action
+- **THEN** each selected refund email is attempted and the report shows each resulting status
+
+#### Scenario: No refund is selected
+- **WHEN** the organizer submits the resend action without selecting a completed refund
+- **THEN** no email is sent and the page asks the organizer to select at least one completed refund
